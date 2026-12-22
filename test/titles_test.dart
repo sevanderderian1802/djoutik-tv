@@ -14,12 +14,7 @@ void main() {
         'FR',
         ['4K'],
       ),
-      'FR - Intouchables 2011 FHD': (
-        'Intouchables',
-        2011,
-        'FR',
-        ['Full HD'],
-      ),
+      'FR - Intouchables 2011 FHD': ('Intouchables', 2011, 'FR', ['Full HD']),
       'IT': ('IT', null, null, []),
       'It (2017) [MULTI]': ('It', 2017, null, ['MULTI']),
       'Up': ('Up', null, null, []),

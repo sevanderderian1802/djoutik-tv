@@ -1,122 +1,232 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-void main() {
-  runApp(const MyApp());
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'core/platform.dart';
+import 'core/state.dart';
+import 'core/ui.dart';
+import 'data/downloads/download_manager.dart';
+import 'features/downloads_screen.dart';
+import 'features/home_screen.dart';
+import 'features/live_screen.dart';
+import 'features/search_screen.dart';
+import 'features/settings_screen.dart';
+import 'features/source_screen.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  MediaKit.ensureInitialized();
+  await PlatformBridge.initialize();
+  final support = await getApplicationSupportDirectory();
+  final boot = await Boot.load(
+    databasePath: '${support.path}/library.db',
+    secrets: const DeviceSecretStore(),
+  );
+  runApp(
+    ProviderScope(
+      overrides: [bootProvider.overrideWithValue(boot)],
+      child: const DjoutikApp(),
+    ),
+  );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class DjoutikApp extends ConsumerStatefulWidget {
+  const DjoutikApp({super.key});
 
-  // This widget is the root of your application.
+  @override
+  ConsumerState<DjoutikApp> createState() => _DjoutikAppState();
+}
+
+class _DjoutikAppState extends ConsumerState<DjoutikApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncLanguage());
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) => _syncLanguage();
+
+  void _syncLanguage() => ref
+      .read(systemLanguageProvider.notifier)
+      .set(WidgetsBinding.instance.platformDispatcher.locale.languageCode);
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+    final code = ref.watch(languageProvider);
+    final hasSource = ref.watch(
+      sourcesProvider.select((s) => s.all.isNotEmpty),
+    );
+    return Language(
+      code: code,
+      child: MaterialApp(
+        title: 'Djoutik TV',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        locale: Locale(code),
+        supportedLocales: const [Locale('en'), Locale('fr')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: hasSource
+            ? const ProfileGate(child: Shell())
+            : const SourceScreen(first: true),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class Shell extends ConsumerStatefulWidget {
+  const Shell({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  ConsumerState<Shell> createState() => _ShellState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
+  int _tab = 0;
+  final _visited = {0};
+  bool _offline = false;
+  StreamSubscription<List<ConnectivityResult>>? _connectivity;
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _connectivity = Connectivity().onConnectivityChanged.listen(
+      _onConnectivity,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(ref.read(refreshProvider.notifier).refreshIfStale());
+      unawaited(
+        ref
+            .read(downloadsProvider.notifier)
+            .start(
+              title: context.tr('Downloading', 'Téléchargement'),
+              done: context.tr('Ready to watch', 'Prêt à regarder'),
+            ),
+      );
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ),
+  void _onConnectivity(List<ConnectivityResult> results) {
+    if (!mounted) return;
+    setState(
+      () => _offline = results.every((r) => r == ConnectivityResult.none),
     );
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(refreshProvider.notifier).refreshIfStale());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivity?.cancel();
+    super.dispose();
+  }
+
+  void _go(int tab) => setState(() {
+    _tab = tab;
+    _visited.add(tab);
+  });
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: _tab == 0,
+    onPopInvokedWithResult: (popped, _) {
+      if (!popped) _go(0);
+    },
+    child: Scaffold(
+      body: Column(
+        children: [
+          if (_offline)
+            Material(
+              color: Palette.raised,
+              child: SafeArea(
+                bottom: false,
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.wifi_off),
+                  title: Text(
+                    context.tr(
+                      'You are offline. Downloads still work.',
+                      'Hors ligne. Les téléchargements restent disponibles.',
+                    ),
+                  ),
+                  onTap: () => _go(3),
+                ),
+              ),
+            ),
+          Expanded(
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: _offline,
+              child: IndexedStack(
+                index: _tab,
+                children: [
+                  for (final (i, screen) in [
+                    HomeScreen(onOpenLive: () => _go(2)),
+                    const SearchScreen(),
+                    const LiveScreen(),
+                    const DownloadsScreen(),
+                    const SettingsScreen(),
+                  ].indexed)
+                    _visited.contains(i)
+                        ? TickerMode(enabled: i == _tab, child: screen)
+                        : const SizedBox.shrink(),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: _go,
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: const Icon(Icons.home),
+            label: context.tr('Home', 'Accueil'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.search),
+            label: context.tr('Search', 'Recherche'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.live_tv_outlined),
+            selectedIcon: const Icon(Icons.live_tv),
+            label: context.tr('Live', 'Direct'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.download_outlined),
+            selectedIcon: const Icon(Icons.download),
+            label: context.tr('Downloads', 'Téléchargés'),
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: const Icon(Icons.settings),
+            label: context.tr('Settings', 'Réglages'),
+          ),
+        ],
+      ),
+    ),
+  );
 }

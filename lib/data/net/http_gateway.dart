@@ -29,10 +29,7 @@ String redact(String value) => value
       RegExp(r'(/(?:live|movie|series|timeshift)/)[^/\s]+/[^/\s]+/'),
       (m) => '${m[1]}***/***/',
     )
-    .replaceAllMapped(
-      RegExp(r'(https?://)[^/\s@]+@'),
-      (m) => '${m[1]}***@',
-    );
+    .replaceAllMapped(RegExp(r'(https?://)[^/\s@]+@'), (m) => '${m[1]}***@');
 
 class HttpGateway {
   HttpGateway({this.userAgent = defaultUserAgent, http.Client? client})
@@ -53,10 +50,15 @@ class HttpGateway {
   Future<http.StreamedResponse> open(
     Uri uri, {
     Duration timeout = const Duration(seconds: 40),
+    Map<String, String> headers = const {},
   }) async {
     try {
       final response = await _client
-          .send(http.Request('GET', uri)..headers['User-Agent'] = userAgent)
+          .send(
+            http.Request('GET', uri)
+              ..headers['User-Agent'] = userAgent
+              ..headers.addAll(headers),
+          )
           .timeout(timeout);
       if (response.statusCode == 200) return response;
       unawaited(response.stream.drain<void>().catchError((_) {}));
@@ -83,8 +85,9 @@ class HttpGateway {
   Future<Uint8List> bytes(
     Uri uri, {
     Duration idle = const Duration(seconds: 45),
+    Map<String, String> headers = const {},
   }) async {
-    final response = await open(uri);
+    final response = await open(uri, headers: headers);
     final out = BytesBuilder(copy: false);
     try {
       await for (final chunk in response.stream.timeout(idle)) {

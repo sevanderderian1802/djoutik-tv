@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:sqlite3/sqlite3.dart';
 
@@ -100,6 +101,10 @@ class Library {
   void close() => _db.close();
 
   int get _now => DateTime.now().millisecondsSinceEpoch;
+
+  int _lastSave = 0;
+
+  int _nextSave() => _lastSave = max(_now, _lastSave + 1);
 
   CatalogItem _item(Row r) {
     final tags = r['tags'] as String;
@@ -207,14 +212,17 @@ class Library {
       .map(_item)
       .firstOrNull;
 
-  List<CatalogItem> versions(String source, MediaKind kind, String groupId) =>
-      _db
-          .select(
-            'SELECT * FROM items WHERE source_id = ? AND kind = ? AND group_id = ? ORDER BY ord',
-            [source, kind.index, groupId],
-          )
-          .map(_item)
-          .toList();
+  List<CatalogItem> versions(
+    String source,
+    MediaKind kind,
+    String groupId,
+  ) => _db
+      .select(
+        'SELECT * FROM items WHERE source_id = ? AND kind = ? AND group_id = ? ORDER BY ord',
+        [source, kind.index, groupId],
+      )
+      .map(_item)
+      .toList();
 
   CatalogItem? matchTmdb(
     String source,
@@ -443,9 +451,9 @@ class Library {
   ({DateTime? refreshed, DateTime? guide, String? epgUrl}) syncState(
     String source,
   ) {
-    final r = _db
-        .select('SELECT * FROM sync_state WHERE source_id = ?', [source])
-        .firstOrNull;
+    final r = _db.select('SELECT * FROM sync_state WHERE source_id = ?', [
+      source,
+    ]).firstOrNull;
     DateTime? at(Object? v) =>
         v == null ? null : DateTime.fromMillisecondsSinceEpoch(v as int);
     return (
@@ -483,12 +491,10 @@ class Library {
   }
 
   String? cached(String key, Duration maxAge) =>
-      _db
-              .select('SELECT json FROM cache WHERE key = ? AND stored > ?', [
-                key,
-                _now - maxAge.inMilliseconds,
-              ])
-              .firstOrNull?['json']
+      _db.select('SELECT json FROM cache WHERE key = ? AND stored > ?', [
+            key,
+            _now - maxAge.inMilliseconds,
+          ]).firstOrNull?['json']
           as String?;
 
   void cache(String key, String json) => _db.execute(
@@ -601,23 +607,25 @@ class Library {
         (duration.inSeconds > 0 &&
             (duration - position).inSeconds <
                 (duration.inSeconds * 0.07).clamp(20, 480));
-    _db.execute('INSERT OR REPLACE INTO progress VALUES(?,?,?,?,?,?,?,?,?,?,0)', [
-      profile,
-      item.kind.index,
-      item.groupId,
-      season ?? -1,
-      episode ?? -1,
-      item.id,
-      position.inMilliseconds,
-      duration.inMilliseconds,
-      done ? 1 : 0,
-      _now,
-    ]);
+    _db.execute(
+      'INSERT OR REPLACE INTO progress VALUES(?,?,?,?,?,?,?,?,?,?,0)',
+      [
+        profile,
+        item.kind.index,
+        item.groupId,
+        season ?? -1,
+        episode ?? -1,
+        item.id,
+        position.inMilliseconds,
+        duration.inMilliseconds,
+        done ? 1 : 0,
+        _nextSave(),
+      ],
+    );
   }
 
   WatchProgress _progress(Row r) => WatchProgress(
-    key:
-        '${MediaKind.values[r['kind'] as int].name}:${r['group_id']}',
+    key: '${MediaKind.values[r['kind'] as int].name}:${r['group_id']}',
     kind: MediaKind.values[r['kind'] as int],
     itemId: r['item_id'] as String,
     positionMs: r['position'] as int,

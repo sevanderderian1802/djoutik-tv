@@ -1,0 +1,572 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/state.dart';
+import '../core/ui.dart';
+import '../data/library.dart';
+import '../data/net/http_gateway.dart';
+import '../data/tmdb/tmdb_api.dart';
+import '../domain/models.dart';
+import 'actions.dart';
+import 'browse.dart';
+import 'profiles_screen.dart';
+
+typedef RowKey = ({MediaKind kind, int? genre});
+
+final discoveryProvider = FutureProvider.family<List<CatalogItem>, RowKey>((
+  ref,
+  key,
+) async {
+  ref.watch(catalogRevisionProvider);
+  final tmdb = ref.watch(tmdbProvider);
+  final source = ref.watch(sourceProvider);
+  if (!tmdb.enabled || source == null) return const [];
+  try {
+    final titles = key.genre == null
+        ? await tmdb.trending(key.kind)
+        : await tmdb.discover(key.kind, key.genre!);
+    return tmdb.inPlaylist(source.id, titles);
+  } on SourceException {
+    return const [];
+  }
+});
+
+final _becauseProvider =
+    FutureProvider<({String title, List<CatalogItem> items})?>((ref) async {
+      ref
+        ..watch(catalogRevisionProvider)
+        ..watch(revisionProvider);
+      final tmdb = ref.watch(tmdbProvider);
+      final source = ref.watch(sourceProvider);
+      final profile = ref.watch(profileProvider);
+      if (!tmdb.enabled || source == null || profile == null) return null;
+      final library = ref.watch(libraryProvider);
+      final recent = [
+        ...library.watchAgain(source.id, profile.id),
+        ...library.continueWatching(source.id, profile.id),
+      ].take(3);
+      for (final entry in recent) {
+        final details = await ref.watch(artworkProvider(entry.item.key).future);
+        if (details == null) continue;
+        final items = tmdb.inPlaylist(source.id, details.similar);
+        if (items.length >= 3) {
+          return (title: entry.item.cleanTitle, items: items);
+        }
+      }
+      return null;
+    });
+
+class HomeScreen extends ConsumerStatefulWidget {
+  const HomeScreen({required this.onOpenLive, super.key});
+
+  final VoidCallback onOpenLive;
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  MediaKind? _kind;
+
+  @override
+  Widget build(BuildContext context) {
+    ref
+      ..watch(revisionProvider)
+      ..watch(catalogRevisionProvider)
+      ..watch(guideRevisionProvider);
+    final library = ref.watch(libraryProvider);
+    final source = ref.watch(sourceProvider);
+    final profile = ref.watch(profileProvider);
+    if (source == null || profile == null) return const SizedBox.shrink();
+    final refresh = ref.watch(refreshProvider);
+    final kinds = _kind == null
+        ? const [MediaKind.movie, MediaKind.series]
+        : [_kind!];
+    bool wanted(CatalogItem i) => _kind == null || i.kind == _kind;
+
+    final resume = library
+        .continueWatching(source.id, profile.id)
+        .where((e) => wanted(e.item))
+        .toList();
+    final again = library
+        .watchAgain(source.id, profile.id)
+        .where((e) => wanted(e.item))
+        .toList();
+    final list = library.myList(source.id, profile.id).where(wanted).toList();
+    final favorites = _kind == null
+        ? library.favorites(source.id, profile.id)
+        : const <CatalogItem>[];
+    final trending = {
+      for (final k in kinds)
+        k:
+            ref.watch(discoveryProvider((kind: k, genre: null))).value ??
+            const <CatalogItem>[],
+    };
+    final recent = {
+      for (final k in kinds)
+        k: library.titles(
+          source.id,
+          k,
+          filter: const TitleFilter(sort: TitleSort.recent),
+          limit: 30,
+        ),
+    };
+    final candidates = [
+      for (final k in kinds) ...trending[k]!.take(4),
+      for (final k in kinds)
+        ...recent[k]!.where((i) => i.image != null).take(2),
+    ];
+    final hero = candidates.isEmpty
+        ? null
+        : candidates[DateTime.now().day % candidates.length.clamp(1, 6)];
+    final hasTmdb = ref.watch(tmdbProvider).enabled;
+    final because = _kind == null ? ref.watch(_becauseProvider).value : null;
+
+    void seeAll(String title, List<CatalogItem> items) =>
+        Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute<void>(
+            builder: (_) => GridScreen(title: title, items: items),
+          ),
+        );
+    void browse(MediaKind kind, {String? category, TitleSort? sort}) =>
+        Navigator.of(context, rootNavigator: true).push(
+          MaterialPageRoute<void>(
+            builder: (_) => BrowseScreen(
+              kind: kind,
+              initialCategory: category,
+              initialSort: sort ?? TitleSort.playlist,
+            ),
+          ),
+        );
+    String kindName(MediaKind k) => k == MediaKind.movie
+        ? context.tr('Movies', 'Films')
+        : context.tr('TV shows', 'Séries');
+
+    final sections = <Widget Function()>[
+      if (resume.isNotEmpty)
+        () => ContinueRow(
+          title: context.tr('Continue watching', 'Reprendre la lecture'),
+          entries: resume,
+        ),
+      if (favorites.isNotEmpty)
+        () => LiveNowRow(channels: favorites, onMore: widget.onOpenLive),
+      if (list.isNotEmpty)
+        () {
+          final title = context.tr('My List', 'Ma liste');
+          return PosterRow(
+            title: title,
+            items: list,
+            onMore: () => seeAll(title, list),
+          );
+        },
+      for (final k in kinds)
+        if (trending[k]!.isNotEmpty)
+          () {
+            final title = context.tr(
+              'Trending ${k == MediaKind.movie ? 'movies' : 'TV shows'}',
+              '${kindName(k)} en tendance',
+            );
+            return PosterRow(
+              title: title,
+              items: trending[k]!,
+              onMore: () => seeAll(title, trending[k]!),
+            );
+          },
+      for (final k in kinds)
+        if (recent[k]!.isNotEmpty)
+          () => PosterRow(
+            title: context.tr(
+              'Recently added ${k == MediaKind.movie ? 'movies' : 'TV shows'}',
+              '${kindName(k)} ajoutés récemment',
+            ),
+            items: recent[k]!,
+            onMore: () => browse(k, sort: TitleSort.recent),
+          ),
+      if (because != null)
+        () => PosterRow(
+          title: context.tr(
+            'Because you watched ${because.title}',
+            'Parce que vous avez regardé ${because.title}',
+          ),
+          items: because.items,
+        ),
+      if (hasTmdb)
+        for (final k in kinds)
+          for (final e
+              in (k == MediaKind.movie ? movieGenres : seriesGenres).entries)
+            () => _GenreRow(
+              rowKey: (kind: k, genre: e.key),
+              title: _kind == null
+                  ? '${context.tr(e.value.$1, e.value.$2)} · ${kindName(k)}'
+                  : context.tr(e.value.$1, e.value.$2),
+              onMore: seeAll,
+            )
+      else
+        for (final k in kinds)
+          for (final c in library.categories(source.id, k).take(12))
+            () => _CategoryRow(
+              category: c,
+              onMore: () => browse(k, category: c.id),
+            ),
+      if (again.isNotEmpty)
+        () => PosterRow(
+          title: context.tr('Watch again', 'À revoir'),
+          items: [for (final e in again) e.item],
+        ),
+    ];
+
+    return SafeArea(
+      bottom: false,
+      child: RefreshIndicator(
+        onRefresh: () => ref.read(refreshProvider.notifier).refresh(),
+        child: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              floating: true,
+              titleSpacing: 16,
+              title: const Text(
+                'Djoutik TV',
+                style: TextStyle(
+                  color: Palette.accent,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.6,
+                ),
+              ),
+              actions: [
+                if (refresh.busy || refresh.guideLoading)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: context.tr('Switch profile', 'Changer de profil'),
+                  onPressed: () =>
+                      ref.read(profileProvider.notifier).choose(null),
+                  icon: ProfileAvatar(profile, size: 28),
+                ),
+                const SizedBox(width: 4),
+              ],
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: SizedBox(
+                  height: 48,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    children: [
+                      for (final k in const [MediaKind.series, MediaKind.movie])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(kindName(k)),
+                            selected: _kind == k,
+                            onSelected: (on) =>
+                                setState(() => _kind = on ? k : null),
+                          ),
+                        ),
+                      ActionChip(
+                        avatar: const Icon(Icons.folder_outlined, size: 18),
+                        label: Text(context.tr('Categories', 'Catégories')),
+                        onPressed: () => browse(_kind ?? MediaKind.movie),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (refresh.error != null)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    context.failure(refresh.error!),
+                    style: const TextStyle(color: Palette.live),
+                  ),
+                ),
+              ),
+            if (hero != null) SliverToBoxAdapter(child: _Hero(item: hero)),
+            if (sections.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: EmptyState(
+                  icon: Icons.live_tv,
+                  title: refresh.busy
+                      ? context.tr(
+                          'Preparing your library…',
+                          'Préparation de votre bibliothèque…',
+                        )
+                      : context.tr('Nothing to show yet', 'Rien à afficher'),
+                ),
+              ),
+            SliverList.builder(
+              itemCount: sections.length,
+              itemBuilder: (context, i) => sections[i](),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Hero extends ConsumerWidget {
+  const _Hero({required this.item});
+
+  final CatalogItem item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final details = ref.watch(artworkProvider(item.key)).value;
+    final profile = ref.watch(profileProvider)!;
+    final library = ref.watch(libraryProvider);
+    final listed = library.inMyList(profile.id, item);
+    final poster = tmdbImage(details?.title.poster, 'w780') ?? item.image;
+    final logo = tmdbImage(details?.logo, 'w500');
+    final title = Text(
+      details?.title.title ?? item.cleanTitle,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.headlineMedium,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: GestureDetector(
+        onTap: () => openDetails(context, item),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.62,
+            ),
+            child: AspectRatio(
+              aspectRatio: 0.74,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  NetImage(
+                    poster,
+                    cacheWidth: 900,
+                    alignment: Alignment.topCenter,
+                    fallback: const ColoredBox(color: Palette.panel),
+                  ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x000B0C10), Color(0xF20B0C10)],
+                        stops: [0.45, 1],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (logo == null)
+                          title
+                        else
+                          SizedBox(
+                            height: 90,
+                            child: NetImage(
+                              logo,
+                              fit: BoxFit.contain,
+                              fallback: title,
+                            ),
+                          ),
+                        if (details != null && details.genres.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(
+                              details.genres.take(3).join(' · '),
+                              style: const TextStyle(
+                                color: Palette.text,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Palette.text,
+                                  foregroundColor: Palette.ink,
+                                ),
+                                onPressed: () => playItem(context, ref, item),
+                                icon: const Icon(Icons.play_arrow_rounded),
+                                label: Text(context.tr('Play', 'Lecture')),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Palette.raised,
+                                  foregroundColor: Palette.text,
+                                ),
+                                onPressed: () {
+                                  library.setMyList(profile.id, item, !listed);
+                                  ref.read(revisionProvider.notifier).bump();
+                                },
+                                icon: Icon(listed ? Icons.check : Icons.add),
+                                label: Text(context.tr('My List', 'Ma liste')),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GenreRow extends ConsumerWidget {
+  const _GenreRow({
+    required this.rowKey,
+    required this.title,
+    required this.onMore,
+  });
+
+  final RowKey rowKey;
+  final String title;
+  final void Function(String title, List<CatalogItem> items) onMore;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final items = ref.watch(discoveryProvider(rowKey)).value;
+    return items == null || items.length < 3
+        ? const SizedBox(height: 1)
+        : PosterRow(
+            title: title,
+            items: items,
+            onMore: () => onMore(title, items),
+          );
+  }
+}
+
+class _CategoryRow extends ConsumerWidget {
+  const _CategoryRow({required this.category, required this.onMore});
+
+  final Category category;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final source = ref.watch(sourceProvider)!;
+    final items = ref
+        .watch(libraryProvider)
+        .titles(
+          source.id,
+          category.kind,
+          filter: TitleFilter(categoryId: category.id),
+          limit: 20,
+        );
+    return items.isEmpty
+        ? const SizedBox(height: 1)
+        : PosterRow(title: category.name, items: items, onMore: onMore);
+  }
+}
+
+class LiveNowRow extends ConsumerWidget {
+  const LiveNowRow({required this.channels, required this.onMore, super.key});
+
+  final List<CatalogItem> channels;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final library = ref.watch(libraryProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionTitle(context.tr('Live now', 'En direct'), onMore: onMore),
+        SizedBox(
+          height: 118,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: channels.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, i) {
+              final c = channels[i];
+              final now = library.nowPlaying(c.sourceId, c);
+              return Material(
+                color: Palette.panel,
+                borderRadius: BorderRadius.circular(8),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => playChannel(context, ref, c, channels: channels),
+                  child: Container(
+                    width: 190,
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            ChannelLogo(c, size: 34),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                c.cleanTitle,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Spacer(),
+                        Text(
+                          now?.title ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Palette.muted,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        LinearProgressIndicator(
+                          value: now?.progressAt(DateTime.now()) ?? 0,
+                          minHeight: 3,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class ProfileGate extends ConsumerWidget {
+  const ProfileGate({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      ref.watch(profileProvider) == null ? const ProfilesScreen() : child;
+}

@@ -126,12 +126,9 @@ class XtreamApi {
     }),
   );
 
-  Future<SeriesDetails> series(String id) async =>
-      parseSeriesDetails(
-        decodeJson(
-          await http.bytes(_api('get_series_info', {'series_id': id})),
-        ),
-      );
+  Future<SeriesDetails> series(String id) async => parseSeriesDetails(
+    decodeJson(await http.bytes(_api('get_series_info', {'series_id': id}))),
+  );
 
   Future<MovieDetails> movie(String id) async => parseMovieDetails(
     decodeJson(await http.bytes(_api('get_vod_info', {'vod_id': id}))),
@@ -233,9 +230,11 @@ List<CatalogItem> parseItems(String sourceId, MediaKind kind, Object? json) {
         groupId: groupIdFor(title, tmdbId: tmdb, channel: isChannel),
         categoryId:
             readString(m['category_id']) ??
-            readString((m['category_ids'] as Object?) is List
-                ? (m['category_ids'] as List).firstOrNull
-                : null) ??
+            readString(
+              (m['category_ids'] as Object?) is List
+                  ? (m['category_ids'] as List).firstOrNull
+                  : null,
+            ) ??
             '',
         image: readImage(m['stream_icon']) ?? readImage(m['cover']),
         year: title.year,

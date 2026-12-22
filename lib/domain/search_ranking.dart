@@ -37,6 +37,8 @@ double scoreMatch(String query, String candidate) {
   return best;
 }
 
+final _digits = RegExp(r'^\d+$');
+
 double _scoreName(String query, String name) {
   if (query.isEmpty || name.isEmpty) return 0;
   if (query == name) return 100;
@@ -61,19 +63,17 @@ double _scoreName(String query, String name) {
       } else if (other.startsWith(word)) {
         s = 0.8 + 0.15 * word.length / other.length;
       } else {
-        final limit = word.length >= 8
+        final limit = _digits.hasMatch(word)
+            ? 0
+            : word.length >= 8
             ? 2
-            : word.length >= 4
+            : word.length >= 4 || (word.length == 3 && queryWords.length > 1)
             ? 1
             : 0;
         if (limit == 0) continue;
         var distance = editDistance(word, other, limit);
-        if (distance > limit && other.length > word.length) {
-          distance = editDistance(
-            word,
-            other.substring(0, word.length),
-            limit,
-          );
+        if (distance > limit && word.length > 3 && other.length > word.length) {
+          distance = editDistance(word, other.substring(0, word.length), limit);
           if (distance <= limit) distance = max(distance, 1);
         }
         if (distance > limit) continue;

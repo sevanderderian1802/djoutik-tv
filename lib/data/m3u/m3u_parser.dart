@@ -75,8 +75,7 @@ M3uCatalog parseM3u(String sourceId, String text) {
     if (line.isEmpty) continue;
     if (line.startsWith('#EXTM3U')) {
       final header = {
-        for (final m in _attribute.allMatches(line))
-          m[1]!.toLowerCase(): m[2]!,
+        for (final m in _attribute.allMatches(line)) m[1]!.toLowerCase(): m[2]!,
       };
       final url = header['x-tvg-url'] ?? header['url-tvg'];
       if (url != null && url.isNotEmpty) epgUrl = url.split(',').first.trim();
@@ -113,9 +112,7 @@ M3uCatalog parseM3u(String sourceId, String text) {
     final isSeries =
         !isLive &&
         marker != null &&
-        (declared.startsWith('serie') ||
-            path.contains('/series/') ||
-            isFile);
+        (declared.startsWith('serie') || path.contains('/series/') || isFile);
     final kind = isSeries
         ? MediaKind.series
         : !isLive &&

@@ -1,0 +1,294 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/state.dart';
+import '../core/ui.dart';
+import '../data/catalog_importer.dart';
+import '../domain/models.dart';
+
+class SourceScreen extends ConsumerStatefulWidget {
+  const SourceScreen({this.source, this.first = false, super.key});
+
+  final PlaylistSource? source;
+  final bool first;
+
+  @override
+  ConsumerState<SourceScreen> createState() => _SourceScreenState();
+}
+
+class _SourceScreenState extends ConsumerState<SourceScreen> {
+  late SourceType _type = widget.source?.type ?? SourceType.xtream;
+  late final _name = TextEditingController(text: widget.source?.name);
+  late final _host = TextEditingController(text: widget.source?.host);
+  late final _user = TextEditingController(text: widget.source?.username);
+  late final _pass = TextEditingController(text: widget.source?.password);
+  late final _url = TextEditingController(text: widget.source?.m3uUrl);
+  late final _epg = TextEditingController(text: widget.source?.epgUrl);
+  bool _visible = false;
+  String? _problem;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _host, _user, _pass, _url, _epg]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  PlaylistSource? _build() {
+    final id = widget.source?.id ?? newId();
+    final name = _name.text.trim();
+    if (_type == SourceType.xtream) {
+      final host = PlaylistSource.normalizeHost(_host.text);
+      if (host.isEmpty || _user.text.trim().isEmpty || _pass.text.isEmpty) {
+        return null;
+      }
+      return PlaylistSource(
+        id: id,
+        name: name.isEmpty ? Uri.parse(host).host : name,
+        type: SourceType.xtream,
+        host: host,
+        username: _user.text.trim(),
+        password: _pass.text.trim(),
+        epgUrl: _epg.text.trim(),
+      );
+    }
+    final url = _url.text.trim();
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.scheme.startsWith('http') || uri.host.isEmpty) {
+      return null;
+    }
+    final login = PlaylistSource.xtreamFromM3u(url);
+    return PlaylistSource(
+      id: id,
+      name: name.isEmpty ? uri.host : name,
+      type: login == null ? SourceType.m3u : SourceType.xtream,
+      host: login?.host ?? '',
+      username: login?.username ?? '',
+      password: login?.password ?? '',
+      m3uUrl: url,
+      epgUrl: _epg.text.trim(),
+    );
+  }
+
+  Future<void> _submit() async {
+    final source = _build();
+    if (source == null) {
+      setState(
+        () => _problem = _type == SourceType.xtream
+            ? context.tr(
+                'Fill in the server address, username and password.',
+                'Renseignez l’adresse du serveur, l’identifiant et le mot de passe.',
+              )
+            : context.tr(
+                'Enter a full link starting with http.',
+                'Saisissez un lien complet commençant par http.',
+              ),
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _problem = null);
+    await ref.read(refreshProvider.notifier).refresh(source);
+    if (!mounted) return;
+    final error = ref.read(refreshProvider).error;
+    if (error != null) {
+      setState(() => _problem = context.failure(error));
+      return;
+    }
+    await ref.read(sourcesProvider.notifier).save(source);
+    if (mounted && !widget.first) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final refresh = ref.watch(refreshProvider);
+    final busy = refresh.busy;
+    Widget field(
+      TextEditingController controller,
+      String label, {
+      String? hint,
+      bool secret = false,
+      TextInputType? keyboard,
+    }) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: controller,
+        enabled: !busy,
+        obscureText: secret && !_visible,
+        keyboardType: keyboard,
+        autocorrect: false,
+        enableSuggestions: false,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: hint,
+          suffixIcon: secret
+              ? IconButton(
+                  tooltip: context.tr('Show password', 'Afficher'),
+                  onPressed: () => setState(() => _visible = !_visible),
+                  icon: Icon(
+                    _visible ? Icons.visibility_off : Icons.visibility,
+                  ),
+                )
+              : null,
+        ),
+      ),
+    );
+    return Scaffold(
+      appBar: widget.first
+          ? null
+          : AppBar(
+              title: Text(
+                widget.source == null
+                    ? context.tr('Add a playlist', 'Ajouter une playlist')
+                    : context.tr('Edit playlist', 'Modifier la playlist'),
+              ),
+            ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: ListView(
+              padding: const EdgeInsets.all(20),
+              children: [
+                if (widget.first) ...[
+                  const SizedBox(height: 28),
+                  const Text(
+                    'Djoutik TV',
+                    style: TextStyle(
+                      color: Palette.accent,
+                      fontSize: 34,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    context.tr(
+                      'Add your IPTV subscription to fill your library. Your login stays on this device.',
+                      'Ajoutez votre abonnement IPTV pour remplir votre bibliothèque. Vos identifiants restent sur cet appareil.',
+                    ),
+                    style: const TextStyle(
+                      color: Palette.muted,
+                      fontSize: 16,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 28),
+                ],
+                SegmentedButton<SourceType>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: SourceType.xtream,
+                      label: Text(
+                        context.tr('Username & password', 'Identifiants'),
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: SourceType.m3u,
+                      label: Text(context.tr('M3U link', 'Lien M3U')),
+                    ),
+                  ],
+                  selected: {_type},
+                  onSelectionChanged: busy
+                      ? null
+                      : (v) => setState(() {
+                          _type = v.first;
+                          _problem = null;
+                        }),
+                ),
+                const SizedBox(height: 20),
+                if (_type == SourceType.xtream) ...[
+                  field(
+                    _host,
+                    context.tr('Server address', 'Adresse du serveur'),
+                    hint: 'http://example.com:8080',
+                    keyboard: TextInputType.url,
+                  ),
+                  field(_user, context.tr('Username', 'Identifiant')),
+                  field(
+                    _pass,
+                    context.tr('Password', 'Mot de passe'),
+                    secret: true,
+                  ),
+                ] else
+                  field(
+                    _url,
+                    context.tr('M3U link', 'Lien M3U'),
+                    hint: 'http://…',
+                    keyboard: TextInputType.url,
+                  ),
+                field(_name, context.tr('Name (optional)', 'Nom (facultatif)')),
+                if (!widget.first)
+                  field(
+                    _epg,
+                    context.tr(
+                      'TV guide link (optional)',
+                      'Lien du guide TV (facultatif)',
+                    ),
+                    keyboard: TextInputType.url,
+                  ),
+                if (_problem != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      _problem!,
+                      style: const TextStyle(color: Palette.live),
+                    ),
+                  ),
+                if (busy)
+                  _ImportProgress(refresh.stage!)
+                else
+                  FilledButton(
+                    onPressed: _submit,
+                    child: Text(
+                      widget.source == null
+                          ? context.tr('Add playlist', 'Ajouter la playlist')
+                          : context.tr('Save', 'Enregistrer'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ImportProgress extends StatelessWidget {
+  const _ImportProgress(this.stage);
+
+  final ImportStage stage;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      LinearProgressIndicator(
+        value: (stage.index + 0.5) / ImportStage.values.length,
+      ),
+      const SizedBox(height: 10),
+      Text(switch (stage) {
+        ImportStage.connecting => context.tr('Connecting…', 'Connexion…'),
+        ImportStage.channels => context.tr(
+          'Loading channels…',
+          'Chargement des chaînes…',
+        ),
+        ImportStage.movies => context.tr(
+          'Loading movies…',
+          'Chargement des films…',
+        ),
+        ImportStage.series => context.tr(
+          'Loading TV shows…',
+          'Chargement des séries…',
+        ),
+        _ => context.tr(
+          'Organizing your library…',
+          'Organisation de votre bibliothèque…',
+        ),
+      }, style: const TextStyle(color: Palette.muted)),
+    ],
+  );
+}

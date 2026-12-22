@@ -43,13 +43,22 @@ class MockServer {
             uri.queryParameters['password'] == password;
         response.write(
           ok
-              ? _api(uri.queryParameters)
+              ? _api(
+                  uri.queryParameters,
+                  'http://${request.headers.host}:$port',
+                )
               : jsonEncode({
                   'user_info': {'auth': 0},
                 }),
         );
       } else if (uri.path == '/xmltv.php') {
         response.add(gzip.encode(utf8.encode(xmltv(DateTime.now()))));
+      } else if (segments.first == 'art' &&
+          File('$mediaDirectory/${segments.last}').existsSync()) {
+        response.headers.contentType = ContentType('image', 'jpeg');
+        await response.addStream(
+          File('$mediaDirectory/${segments.last}').openRead(),
+        );
       } else if (uri.path == '/list.m3u') {
         response.write(m3u('http://${request.headers.host}:$port'));
       } else if (segments.length >= 4 &&
@@ -102,7 +111,7 @@ class MockServer {
     }
   }
 
-  String _api(Map<String, String> q) => switch (q['action']) {
+  String _api(Map<String, String> q, String base) => switch (q['action']) {
     null => jsonEncode({
       'user_info': {
         'auth': 1,
@@ -171,7 +180,11 @@ class MockServer {
           'added': '${1700000000 + i * 1000}',
           'rating': i.isEven ? 7.5 : '6,8',
           'container_extension': 'mkv',
-          'stream_icon': i == 3 ? 'not a url' : null,
+          'stream_icon': i == 3
+              ? 'not a url'
+              : i.isEven
+              ? '$base/art/poster${i ~/ 2 % 3}.jpg'
+              : null,
         },
       {'name': 'No identifier'},
       'garbage',

@@ -8,10 +8,39 @@ import 'package:djoutik_tv/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _words = [
-  'night', 'river', 'king', 'shadow', 'love', 'star', 'city', 'last', 'house',
-  'lune', 'maison', 'guerre', 'retour', 'secret', 'dragon', 'ocean', 'winter',
-  'monde', 'silence', 'fire', 'blood', 'garden', 'machine', 'voyage', 'enfant',
-  'hunter', 'empire', 'lost', 'dark', 'golden', 'broken', 'hidden', 'final',
+  'night',
+  'river',
+  'king',
+  'shadow',
+  'love',
+  'star',
+  'city',
+  'last',
+  'house',
+  'lune',
+  'maison',
+  'guerre',
+  'retour',
+  'secret',
+  'dragon',
+  'ocean',
+  'winter',
+  'monde',
+  'silence',
+  'fire',
+  'blood',
+  'garden',
+  'machine',
+  'voyage',
+  'enfant',
+  'hunter',
+  'empire',
+  'lost',
+  'dark',
+  'golden',
+  'broken',
+  'hidden',
+  'final',
 ];
 
 void main() {
@@ -41,7 +70,14 @@ void main() {
     addTearDown(library.close);
     var slowest = 0;
     final report = StringBuffer();
-    for (final q in ['n', 'ni', 'night', 'night river', 'nihgt rivr', 'drgon']) {
+    for (final q in [
+      'n',
+      'ni',
+      'night',
+      'night river',
+      'nihgt rivr',
+      'drgon',
+    ]) {
       library.search('s', q);
       final s = Stopwatch()..start();
       final hits = library.search('s', q);

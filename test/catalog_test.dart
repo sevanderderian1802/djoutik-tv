@@ -48,7 +48,10 @@ void main() {
     expect((counts.movies, counts.series, counts.channels), (9, 2, 2));
     final bunny = library.search('s1', 'big buck').first.item;
     expect(bunny.versionCount, 2);
-    expect(library.versions('s1', MediaKind.movie, bunny.groupId), hasLength(2));
+    expect(
+      library.versions('s1', MediaKind.movie, bunny.groupId),
+      hasLength(2),
+    );
     expect(library.categories('s1', MediaKind.channel), hasLength(2));
 
     await importer.refresh(source);
@@ -64,7 +67,9 @@ void main() {
     expect(found('intouchable').first, 'Intouchables');
     expect(found('intuochables').first, 'Intouchables');
     expect(found('bunny big').first, 'Big Buck Bunny');
+    expect(found('big buk buny').first, 'Big Buck Bunny');
     expect(found('1917').first, '1917');
+    expect(found('1918'), isEmpty);
     expect(found('tf1').first, 'TF1');
     expect(found('canal+').first, startsWith('Canal'));
     expect(found('zzzzqqq'), isEmpty);
@@ -119,7 +124,9 @@ void main() {
     expect((counts.movies, counts.series, counts.channels), (1, 1, 2));
     final series = library.titles('m1', MediaKind.series).single;
     expect(library.episodes('m1', series.id), hasLength(2));
-    final names = library.categories('m1', MediaKind.channel).map((c) => c.name);
+    final names = library
+        .categories('m1', MediaKind.channel)
+        .map((c) => c.name);
     expect(names, contains('France, TNT'));
     expect(library.syncState('m1').epgUrl, endsWith('/xmltv.php'));
   });
