@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -79,6 +80,9 @@ class _DjoutikAppState extends ConsumerState<DjoutikApp>
         title: 'Djoutik TV',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        scrollBehavior: const MaterialScrollBehavior().copyWith(
+          dragDevices: PointerDeviceKind.values.toSet(),
+        ),
         locale: Locale(code),
         supportedLocales: const [Locale('en'), Locale('fr')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

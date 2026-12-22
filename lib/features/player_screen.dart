@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -375,14 +376,34 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       _jump(10);
     } else if (key == LogicalKeyboardKey.arrowLeft) {
       _jump(-10);
-    } else if (key == LogicalKeyboardKey.channelUp) {
+    } else if (PlatformBridge.supportsFullScreen &&
+        key == LogicalKeyboardKey.keyF &&
+        event is KeyDownEvent) {
+      PlatformBridge.toggleFullScreen();
+    } else if (PlatformBridge.supportsFullScreen &&
+        key == LogicalKeyboardKey.escape &&
+        event is KeyDownEvent) {
+      unawaited(_escape());
+    } else if (key == LogicalKeyboardKey.channelUp ||
+        (_request.isLive && key == LogicalKeyboardKey.arrowUp)) {
       _zap(1);
-    } else if (key == LogicalKeyboardKey.channelDown) {
+    } else if (key == LogicalKeyboardKey.channelDown ||
+        (_request.isLive && key == LogicalKeyboardKey.arrowDown)) {
       _zap(-1);
     } else {
       return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  Future<void> _escape() async {
+    if (await PlatformBridge.leaveFullScreen()) return;
+    if (mounted) await Navigator.of(context).maybePop();
+  }
+
+  void _onHover(PointerHoverEvent event) {
+    if (event.delta == Offset.zero) return;
+    _controls ? _scheduleHide() : _show();
   }
 
   @override
@@ -420,69 +441,73 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
         body: Focus(
           autofocus: true,
           onKeyEvent: _onKey,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: fold == null ? 0 : height - fold.top,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    video,
-                    _Gestures(
-                      onTap: _toggle,
-                      onDoubleTapLeft: _locked ? null : () => _jump(-10),
-                      onDoubleTapRight: _locked ? null : () => _jump(10),
-                      onZap: _locked || !_request.isLive ? null : _zap,
-                      onPinch: _locked
-                          ? null
-                          : (out) => setState(() => _fill = out),
-                    ),
-                    if (_seekFlash != 0)
-                      Align(
-                        alignment: Alignment(_seekFlash > 0 ? 0.6 : -0.6, 0),
-                        child: Text(
-                          '${_seekFlash > 0 ? '+' : '−'}${_seekFlash.abs()} s',
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w800,
-                            shadows: [Shadow(blurRadius: 8)],
+          child: MouseRegion(
+            cursor: _controls ? MouseCursor.defer : SystemMouseCursors.none,
+            onHover: _onHover,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  right: 0,
+                  bottom: fold == null ? 0 : height - fold.top,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      video,
+                      _Gestures(
+                        onTap: _toggle,
+                        onDoubleTapLeft: _locked ? null : () => _jump(-10),
+                        onDoubleTapRight: _locked ? null : () => _jump(10),
+                        onZap: _locked || !_request.isLive ? null : _zap,
+                        onPinch: _locked
+                            ? null
+                            : (out) => setState(() => _fill = out),
+                      ),
+                      if (_seekFlash != 0)
+                        Align(
+                          alignment: Alignment(_seekFlash > 0 ? 0.6 : -0.6, 0),
+                          child: Text(
+                            '${_seekFlash > 0 ? '+' : '−'}${_seekFlash.abs()} s',
+                            style: const TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              shadows: [Shadow(blurRadius: 8)],
+                            ),
                           ),
                         ),
-                      ),
-                    if (s.buffering && !failed && _nextIn == null)
-                      const Center(child: CircularProgressIndicator()),
-                    if (failed) _failure(),
-                    if (_statistics) _StatisticsPanel(engine: _engine),
-                    if (_nextIn != null) _nextCard(),
-                  ],
-                ),
-              ),
-              Positioned(
-                left: 0,
-                top: fold?.bottom ?? 0,
-                right: 0,
-                bottom: 0,
-                child: IgnorePointer(
-                  ignoring: !_controls && fold == null,
-                  child: AnimatedOpacity(
-                    opacity:
-                        (_controls || fold != null) &&
-                            _nextIn == null &&
-                            !failed
-                        ? 1
-                        : 0,
-                    duration: const Duration(milliseconds: 180),
-                    child: _locked
-                        ? _lockedOverlay()
-                        : _overlay(s, tabletop: fold != null),
+                      if (s.buffering && !failed && _nextIn == null)
+                        const Center(child: CircularProgressIndicator()),
+                      if (failed) _failure(),
+                      if (_statistics) _StatisticsPanel(engine: _engine),
+                      if (_nextIn != null) _nextCard(),
+                    ],
                   ),
                 ),
-              ),
-            ],
+                Positioned(
+                  left: 0,
+                  top: fold?.bottom ?? 0,
+                  right: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    ignoring: !_controls && fold == null,
+                    child: AnimatedOpacity(
+                      opacity:
+                          (_controls || fold != null) &&
+                              _nextIn == null &&
+                              !failed
+                          ? 1
+                          : 0,
+                      duration: const Duration(milliseconds: 180),
+                      child: _locked
+                          ? _lockedOverlay()
+                          : _overlay(s, tabletop: fold != null),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -646,8 +671,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                           .read(settingsProvider.notifier)
                           .update((v) => v.copyWith(fillScreen: _fill));
                     },
-                    icon: Icon(_fill ? Icons.fit_screen : Icons.crop_free),
+                    icon: Icon(
+                      _fill
+                          ? Icons.fit_screen
+                          : PlatformBridge.supportsFullScreen
+                          ? Icons.aspect_ratio
+                          : Icons.crop_free,
+                    ),
                   ),
+                  if (PlatformBridge.supportsFullScreen)
+                    IconButton(
+                      tooltip: context.tr('Full screen (F)', 'Plein écran (F)'),
+                      onPressed: PlatformBridge.toggleFullScreen,
+                      icon: const Icon(Icons.fullscreen),
+                    ),
                 ],
               ),
               const Spacer(),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
+import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../core/adaptive.dart';
 import '../core/state.dart';
@@ -207,22 +209,33 @@ class _TrailerScreenState extends State<TrailerScreen> {
         DeviceOrientation.landscapeRight,
       ]),
     );
-    _web = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(Palette.ink)
-      ..addJavaScriptChannel('App', onMessageReceived: (m) => _on(m.message))
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (r) =>
-              r.isMainFrame && !r.url.startsWith(_origin)
-              ? NavigationDecision.prevent
-              : NavigationDecision.navigate,
-          onWebResourceError: (e) {
-            if (e.isForMainFrame ?? false) _on('error');
-          },
-        ),
-      )
-      ..loadHtmlString(_page(widget.videoKey), baseUrl: _origin);
+    _web =
+        WebViewController.fromPlatformCreationParams(
+            Platform.isMacOS || Platform.isIOS
+                ? WebKitWebViewControllerCreationParams(
+                    allowsInlineMediaPlayback: true,
+                    mediaTypesRequiringUserAction: const {},
+                  )
+                : const PlatformWebViewControllerCreationParams(),
+          )
+          ..setJavaScriptMode(JavaScriptMode.unrestricted)
+          ..addJavaScriptChannel(
+            'App',
+            onMessageReceived: (m) => _on(m.message),
+          )
+          ..setNavigationDelegate(
+            NavigationDelegate(
+              onNavigationRequest: (r) =>
+                  r.isMainFrame && !r.url.startsWith(_origin)
+                  ? NavigationDecision.prevent
+                  : NavigationDecision.navigate,
+              onWebResourceError: (e) {
+                if (e.isForMainFrame ?? false) _on('error');
+              },
+            ),
+          )
+          ..loadHtmlString(_page(widget.videoKey), baseUrl: _origin);
+    if (!Platform.isMacOS) unawaited(_web.setBackgroundColor(Palette.ink));
     if (_web.platform case final AndroidWebViewController android) {
       unawaited(android.setMediaPlaybackRequiresUserGesture(false));
     }

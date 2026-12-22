@@ -24,6 +24,15 @@ abstract final class PlatformBridge {
     }
   }
 
+  static bool get supportsFullScreen => Platform.isMacOS;
+
+  static void toggleFullScreen() =>
+      unawaited(_channel.invokeMethod<bool>('toggleFullScreen'));
+
+  static Future<bool> leaveFullScreen() async =>
+      supportsFullScreen &&
+      (await _channel.invokeMethod<bool>('leaveFullScreen') ?? false);
+
   static Future<void> setPlaying(bool playing) async {
     if (!supportsPictureInPicture) return;
     await _channel.invokeMethod<void>('setPlaying', playing);

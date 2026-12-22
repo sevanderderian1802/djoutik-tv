@@ -130,6 +130,8 @@ class DownloadManager extends Notifier<List<DownloadEntry>> {
     final root = Platform.isAndroid
         ? await getExternalStorageDirectory() ??
               await getApplicationDocumentsDirectory()
+        : Platform.isMacOS
+        ? Directory('${Platform.environment['HOME']}/Movies')
         : await getApplicationDocumentsDirectory();
     final task = DownloadTask(
       url: url,

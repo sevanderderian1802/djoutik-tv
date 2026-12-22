@@ -104,7 +104,18 @@ Future<void> _launch(
 ) async {
   final settings = ref.read(settingsProvider);
   final external = settings.externalPlayer;
-  if (external != ExternalPlayer.none && !request.isLocal) {
+  if (external == ExternalPlayer.vlc && Platform.isMacOS && !request.isLocal) {
+    final opened = await Process.run('open', ['-a', 'VLC', request.url]);
+    if (opened.exitCode == 0) return;
+    if (context.mounted) {
+      context.toast(
+        context.tr(
+          'VLC not found. Playing here instead.',
+          'VLC introuvable. Lecture dans l’application.',
+        ),
+      );
+    }
+  } else if (external != ExternalPlayer.none && !request.isLocal) {
     final url = external == ExternalPlayer.vlc
         ? Uri.parse(
             Platform.isAndroid
