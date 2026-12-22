@@ -31,6 +31,12 @@ String redact(String value) => value
     )
     .replaceAllMapped(RegExp(r'(https?://)[^/\s@]+@'), (m) => '${m[1]}***@');
 
+String _socket(SocketException e) => [
+  'SocketException: ${e.message}',
+  if (e.osError != null) '${e.osError!.message} (${e.osError!.errorCode})',
+  if (e.address != null) e.address!.address,
+].join(', ');
+
 class HttpGateway {
   HttpGateway({this.userAgent = defaultUserAgent, http.Client? client})
     : _client = client ?? _create(userAgent);
@@ -53,6 +59,20 @@ class HttpGateway {
     Map<String, String> headers = const {},
   }) async {
     try {
+      return await _open(uri, timeout: timeout, headers: headers);
+    } on SourceException catch (e) {
+      if (e.failure != SourceFailure.network) rethrow;
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      return _open(uri, timeout: timeout, headers: headers);
+    }
+  }
+
+  Future<http.StreamedResponse> _open(
+    Uri uri, {
+    required Duration timeout,
+    required Map<String, String> headers,
+  }) async {
+    try {
       final response = await _client
           .send(
             http.Request('GET', uri)
@@ -64,7 +84,7 @@ class HttpGateway {
       unawaited(response.stream.drain<void>().catchError((_) {}));
       final code = response.statusCode;
       throw SourceException(
-        code == 401 || code == 403
+        const {401, 403, 511, 512}.contains(code)
             ? SourceFailure.credentials
             : SourceFailure.server,
         'HTTP $code',
@@ -72,13 +92,22 @@ class HttpGateway {
     } on TimeoutException {
       throw const SourceException(SourceFailure.timeout);
     } on SocketException catch (e) {
-      throw SourceException(SourceFailure.network, e.message);
+      throw SourceException(SourceFailure.network, _socket(e));
     } on HttpException catch (e) {
-      throw SourceException(SourceFailure.network, e.message);
+      throw SourceException(
+        SourceFailure.network,
+        '${e.runtimeType}: ${e.message}',
+      );
     } on HandshakeException catch (e) {
-      throw SourceException(SourceFailure.network, e.message);
+      throw SourceException(
+        SourceFailure.network,
+        '${e.runtimeType}: ${e.message}',
+      );
     } on http.ClientException catch (e) {
-      throw SourceException(SourceFailure.network, e.message);
+      throw SourceException(
+        SourceFailure.network,
+        '${e.runtimeType}: ${e.message}',
+      );
     }
   }
 
@@ -96,9 +125,12 @@ class HttpGateway {
     } on TimeoutException {
       throw const SourceException(SourceFailure.timeout);
     } on http.ClientException catch (e) {
-      throw SourceException(SourceFailure.network, e.message);
+      throw SourceException(
+        SourceFailure.network,
+        '${e.runtimeType}: ${e.message}',
+      );
     } on SocketException catch (e) {
-      throw SourceException(SourceFailure.network, e.message);
+      throw SourceException(SourceFailure.network, _socket(e));
     }
     return out.takeBytes();
   }

@@ -86,4 +86,35 @@ void main() {
     expect((x.username, x.password), ('a', 'b'));
     expect(PlaylistSource.xtreamFromM3u('http://demo.tv/list.m3u'), isNull);
   });
+
+  test('mistyped server addresses are repaired', () {
+    for (final v in [
+      'http://tv.example.org',
+      'tv.example.org',
+      'Http://tv.example.org ',
+      'http://tv.example. org',
+      'http:// tv.example.org',
+      'http//tv.example.org',
+      'http:/tv.example.org',
+      'http:tv.example.org',
+      'http://http://tv.example.org',
+      'http://tv.example.org\u200b',
+      'http://tv.example.org/get.php?username=a&password=b',
+    ]) {
+      expect(PlaylistSource.normalizeHost(v), 'http://tv.example.org');
+    }
+    expect(
+      PlaylistSource.normalizeHost('https://tv.example.org:8443/'),
+      'https://tv.example.org:8443',
+    );
+    expect(
+      PlaylistSource.normalizeHost('httptv.org:8080'),
+      'http://httptv.org:8080',
+    );
+    expect(
+      PlaylistSource.normalizeHost('not/an address?'),
+      'http://not/anaddress',
+    );
+    expect(PlaylistSource.normalizeHost('é è'), isEmpty);
+  });
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
 import '../data/catalog_importer.dart';
+import '../data/net/http_gateway.dart';
 import '../domain/models.dart';
 
 class SourceScreen extends ConsumerStatefulWidget {
@@ -26,6 +27,7 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
   late final _epg = TextEditingController(text: widget.source?.epgUrl);
   bool _visible = false;
   String? _problem;
+  String? _detail;
 
   @override
   void dispose() {
@@ -53,7 +55,7 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
         epgUrl: _epg.text.trim(),
       );
     }
-    final url = _url.text.trim();
+    final url = PlaylistSource.cleanAddress(_url.text);
     final uri = Uri.tryParse(url);
     if (uri == null || !uri.scheme.startsWith('http') || uri.host.isEmpty) {
       return null;
@@ -71,7 +73,19 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
     );
   }
 
+  void _spreadLink() {
+    if (_type != SourceType.xtream) return;
+    final login = PlaylistSource.xtreamFromM3u(
+      PlaylistSource.cleanAddress(_host.text),
+    );
+    if (login == null) return;
+    _host.text = login.host;
+    _user.text = login.username;
+    _pass.text = login.password;
+  }
+
   Future<void> _submit() async {
+    _spreadLink();
     final source = _build();
     if (source == null) {
       setState(
@@ -88,12 +102,19 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
       return;
     }
     FocusScope.of(context).unfocus();
-    setState(() => _problem = null);
+    setState(() => _problem = _detail = null);
     await ref.read(refreshProvider.notifier).refresh(source);
     if (!mounted) return;
     final error = ref.read(refreshProvider).error;
     if (error != null) {
-      setState(() => _problem = context.failure(error));
+      setState(() {
+        _problem = context.failure(error);
+        _detail = [
+          if (source.host.isNotEmpty) source.host,
+          error.failure.name,
+          if (error.detail.isNotEmpty) redact(error.detail),
+        ].join(' · ');
+      });
       return;
     }
     await ref.read(sourcesProvider.notifier).save(source);
@@ -235,6 +256,17 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
                     child: Text(
                       _problem!,
                       style: const TextStyle(color: Palette.live),
+                    ),
+                  ),
+                if (_problem != null && _detail != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: SelectableText(
+                      _detail!,
+                      style: const TextStyle(
+                        color: Palette.muted,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 if (busy)

@@ -45,12 +45,25 @@ class PlaylistSource {
     epgUrl: j['epgUrl'] as String? ?? '',
   );
 
+  static final _hostName = RegExp(r'^[a-zA-Z0-9._-]+$|^[0-9a-fA-F:]+$');
+  static final _invisible = RegExp(r'[\s\u200b-\u200f\u2060\ufeff\u00a0]+');
+  static final _scheme = RegExp(
+    r'^(?:(https?)(?::/*|/+))+',
+    caseSensitive: false,
+  );
+
+  static String cleanAddress(String input) {
+    final value = input.replaceAll(_invisible, '');
+    if (value.isEmpty) return '';
+    final scheme = _scheme.firstMatch(value);
+    if (scheme == null) return 'http://$value';
+    return '${scheme[1]!.toLowerCase()}://${value.substring(scheme.end)}';
+  }
+
   static String normalizeHost(String input) {
-    var value = input.trim();
-    if (value.isEmpty) return value;
-    if (!value.contains('://')) value = 'http://$value';
+    final value = cleanAddress(input);
     final uri = Uri.tryParse(value);
-    if (uri == null || uri.host.isEmpty) return '';
+    if (uri == null || !_hostName.hasMatch(uri.host)) return '';
     var path = uri.path.replaceFirst(
       RegExp(r'/(player_api|get|xmltv)\.php$'),
       '',
