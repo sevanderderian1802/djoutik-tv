@@ -520,7 +520,11 @@ class _CategoriesScreenState extends ConsumerState<_CategoriesScreen> {
     if (source == null) return const SizedBox.shrink();
     final all = library
         .categories(source.id, _kind, includeHidden: true)
-        .where((c) => c.name.toLowerCase().contains(_query.toLowerCase()))
+        .where(
+          (c) => '${context.categoryName(c)}\n${c.name}'.toLowerCase().contains(
+            _query.toLowerCase(),
+          ),
+        )
         .toList();
     void changed() {
       ref.read(catalogRevisionProvider.notifier).bump();
@@ -591,7 +595,15 @@ class _CategoriesScreenState extends ConsumerState<_CategoriesScreen> {
             child: ListView.builder(
               itemCount: all.length,
               itemBuilder: (context, i) => SwitchListTile(
-                title: Text(all[i].name),
+                title: Text(context.categoryName(all[i])),
+                subtitle: context.categoryName(all[i]) == all[i].name
+                    ? null
+                    : Text(
+                        all[i].name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Palette.muted),
+                      ),
                 value: !all[i].hidden,
                 onChanged: (v) {
                   library.setCategoryHidden(source.id, all[i], !v);

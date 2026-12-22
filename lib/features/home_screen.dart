@@ -216,6 +216,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           for (final c in library.categories(source.id, k).take(12))
             () => _CategoryRow(
               category: c,
+              title: _kind == null
+                  ? '${context.categoryName(c)} · ${kindName(k)}'
+                  : context.categoryName(c),
               onMore: () => browse(k, category: c.id),
             ),
       if (again.isNotEmpty)
@@ -483,9 +486,14 @@ class _GenreRow extends ConsumerWidget {
 }
 
 class _CategoryRow extends ConsumerWidget {
-  const _CategoryRow({required this.category, required this.onMore});
+  const _CategoryRow({
+    required this.category,
+    required this.title,
+    required this.onMore,
+  });
 
   final Category category;
+  final String title;
   final VoidCallback onMore;
 
   @override
@@ -501,7 +509,7 @@ class _CategoryRow extends ConsumerWidget {
         );
     return items.isEmpty
         ? const SizedBox(height: 1)
-        : PosterRow(title: category.name, items: items, onMore: onMore);
+        : PosterRow(title: title, items: items, onMore: onMore);
   }
 }
 

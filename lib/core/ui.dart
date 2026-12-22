@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/net/http_gateway.dart';
 import '../data/tmdb/tmdb_api.dart';
+import '../domain/categories.dart';
 import '../domain/models.dart';
 import 'brand.dart';
 import 'state.dart';
@@ -356,6 +357,8 @@ extension Translate on BuildContext {
     ),
     SourceFailure.empty => tr('This playlist is empty.', 'Playlist vide.'),
   };
+
+  String categoryName(Category c) => categoryLabel(c, french: french);
 
   String languageName(String code) {
     final key = code.toLowerCase();

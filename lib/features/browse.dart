@@ -313,7 +313,8 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
     final categories = source == null
         ? const <Category>[]
         : ref.watch(libraryProvider).categories(source.id, widget.kind);
-    final name = categories.where((c) => c.id == _category).firstOrNull?.name;
+    final chosen = categories.where((c) => c.id == _category).firstOrNull;
+    final name = chosen == null ? null : context.categoryName(chosen);
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -393,7 +394,7 @@ class _BrowseScreenState extends ConsumerState<BrowseScreen> {
                 onTap: () => Navigator.pop(context, ''),
               )
             : ListTile(
-                title: Text(categories[i - 1].name),
+                title: Text(context.categoryName(categories[i - 1])),
                 selected: categories[i - 1].id == _category,
                 onTap: () => Navigator.pop(context, categories[i - 1].id),
               ),
