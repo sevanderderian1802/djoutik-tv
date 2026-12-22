@@ -42,6 +42,95 @@ class PosterRow extends ConsumerWidget {
   );
 }
 
+class TopTenRow extends ConsumerWidget {
+  const TopTenRow({
+    required this.title,
+    required this.items,
+    this.onMore,
+    super.key,
+  });
+
+  final String title;
+  final List<CatalogItem> items;
+  final VoidCallback? onMore;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionTitle(title, onMore: onMore),
+      SizedBox(
+        height: 168,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          scrollDirection: Axis.horizontal,
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, i) => SizedBox(
+            width: i == 9 ? 236 : 182,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: 4,
+                  bottom: -16,
+                  child: ExcludeSemantics(child: _Rank(i + 1)),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Poster(
+                    items[i],
+                    onTap: () => openDetails(context, items[i]),
+                    onLongPress: () => showItemSheet(context, ref, items[i]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _Rank extends StatelessWidget {
+  const _Rank(this.number);
+
+  final int number;
+
+  @override
+  Widget build(BuildContext context) {
+    TextStyle style(Paint paint) => TextStyle(
+      fontFamily: 'HankenGrotesk',
+      fontSize: 158,
+      height: 1,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -14,
+      foreground: paint,
+    );
+    return Stack(
+      children: [
+        Text(
+          '$number',
+          textScaler: TextScaler.noScaling,
+          style: style(
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 5
+              ..strokeJoin = StrokeJoin.round
+              ..color = Palette.border,
+          ),
+        ),
+        Text(
+          '$number',
+          textScaler: TextScaler.noScaling,
+          style: style(Paint()..color = Palette.ink),
+        ),
+      ],
+    );
+  }
+}
+
 class ContinueRow extends ConsumerWidget {
   const ContinueRow({required this.title, required this.entries, super.key});
 

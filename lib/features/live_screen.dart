@@ -256,7 +256,7 @@ void showChannelSheet(BuildContext context, WidgetRef ref, CatalogItem c) {
               ListTile(
                 leading: Icon(
                   Icons.check,
-                  color: v.id == current ? Palette.accent : Colors.transparent,
+                  color: v.id == current ? Palette.text : Colors.transparent,
                 ),
                 title: Text(v.versionLabel),
                 subtitle: Text(v.title),
@@ -441,7 +441,7 @@ class _GuideGridState extends ConsumerState<_GuideGrid> {
                             color: p.isLiveAt(now)
                                 ? Palette.raised
                                 : Palette.panel,
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(4),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: () => _showProgramme(

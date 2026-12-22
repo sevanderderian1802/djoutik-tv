@@ -1,17 +1,26 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/brand.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
 import '../domain/models.dart';
 
-class ProfilesScreen extends ConsumerWidget {
+class ProfilesScreen extends ConsumerStatefulWidget {
   const ProfilesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ProfilesScreen> createState() => _ProfilesScreenState();
+}
+
+class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
+  bool _managing = false;
+
+  @override
+  Widget build(BuildContext context) {
     final profiles = ref.watch(profilesProvider);
     return Scaffold(
+      appBar: AppBar(centerTitle: true, title: const Wordmark(height: 30)),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -22,46 +31,65 @@ class ProfilesScreen extends ConsumerWidget {
                   profiles.isEmpty
                       ? context.tr('Who are you?', 'Qui êtes-vous ?')
                       : context.tr('Who’s watching?', 'Qui regarde ?'),
-                  style: Theme.of(context).textTheme.headlineMedium,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 32),
                 ),
                 const SizedBox(height: 32),
                 Wrap(
-                  spacing: 24,
-                  runSpacing: 24,
+                  spacing: 22,
+                  runSpacing: 22,
                   alignment: WrapAlignment.center,
                   children: [
                     for (final p in profiles)
                       _Tile(
                         label: p.name,
-                        onTap: () =>
-                            ref.read(profileProvider.notifier).choose(p),
+                        onTap: () => _managing
+                            ? editProfile(context, ref, p)
+                            : ref.read(profileProvider.notifier).choose(p),
                         onLongPress: () => editProfile(context, ref, p),
-                        child: ProfileAvatar(p, size: 96),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            ProfileAvatar(p, size: 108),
+                            if (_managing)
+                              const SizedBox.square(
+                                dimension: 108,
+                                child: ColoredBox(
+                                  color: Color(0x99000000),
+                                  child: Icon(Icons.edit_outlined, size: 34),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     if (profiles.length < 6)
                       _Tile(
                         label: context.tr('Add profile', 'Ajouter un profil'),
                         onTap: () => editProfile(context, ref, null),
-                        child: Container(
-                          width: 96,
-                          height: 96,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(17),
-                            border: Border.all(color: Palette.line, width: 2),
+                        child: const SizedBox.square(
+                          dimension: 108,
+                          child: Icon(
+                            Icons.add_circle,
+                            size: 72,
+                            color: Palette.border,
                           ),
-                          child: const Icon(Icons.add, size: 40),
                         ),
                       ),
                   ],
                 ),
                 if (profiles.isNotEmpty) ...[
-                  const SizedBox(height: 36),
-                  Text(
-                    context.tr(
-                      'Press and hold a profile to edit it',
-                      'Maintenez un profil pour le modifier',
+                  const SizedBox(height: 44),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Palette.muted,
+                      shape: const RoundedRectangleBorder(),
                     ),
-                    style: const TextStyle(color: Palette.muted, fontSize: 13),
+                    onPressed: () => setState(() => _managing = !_managing),
+                    child: Text(
+                      _managing
+                          ? context.tr('Done', 'Terminé')
+                          : context.tr('Manage profiles', 'Gérer les profils'),
+                    ),
                   ),
                 ],
               ],
@@ -88,16 +116,21 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => InkWell(
-    borderRadius: BorderRadius.circular(17),
+    borderRadius: BorderRadius.circular(4),
     onTap: onTap,
     onLongPress: onLongPress,
     child: SizedBox(
-      width: 112,
+      width: 124,
       child: Column(
         children: [
           child,
           const SizedBox(height: 10),
-          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Palette.muted, fontSize: 16),
+          ),
         ],
       ),
     ),
@@ -178,7 +211,7 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
                   height: 34,
                   decoration: BoxDecoration(
                     color: Color(c),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(4),
                     border: Border.all(
                       color: c == _color ? Palette.text : Colors.transparent,
                       width: 3,
@@ -196,7 +229,7 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
           onPressed: _confirmDelete,
           child: Text(
             context.tr('Delete', 'Supprimer'),
-            style: const TextStyle(color: Palette.live),
+            style: const TextStyle(color: Palette.error),
           ),
         ),
       TextButton(

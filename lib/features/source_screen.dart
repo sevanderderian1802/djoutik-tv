@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/brand.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
 import '../data/catalog_importer.dart';
@@ -157,7 +158,12 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
     );
     return Scaffold(
       appBar: widget.first
-          ? null
+          ? AppBar(
+              toolbarHeight: 64,
+              titleSpacing: 20,
+              title: const Wordmark(height: 34),
+              shape: const Border(bottom: BorderSide(color: Color(0x33FFFFFF))),
+            )
           : AppBar(
               title: Text(
                 widget.source == null
@@ -173,29 +179,27 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
               padding: const EdgeInsets.all(20),
               children: [
                 if (widget.first) ...[
-                  const SizedBox(height: 28),
-                  const Text(
-                    'Djoutik TV',
-                    style: TextStyle(
-                      color: Palette.accent,
-                      fontSize: 34,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -1,
+                  const SizedBox(height: 12),
+                  Text(
+                    context.tr(
+                      'Enter your info to start watching',
+                      'Saisissez vos informations pour commencer',
                     ),
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 10),
                   Text(
                     context.tr(
-                      'Add your IPTV subscription to fill your library. Your login stays on this device.',
-                      'Ajoutez votre abonnement IPTV pour remplir votre bibliothèque. Vos identifiants restent sur cet appareil.',
+                      'Use your IPTV subscription. Your login stays on this device.',
+                      'Utilisez votre abonnement IPTV. Vos identifiants restent sur cet appareil.',
                     ),
                     style: const TextStyle(
                       color: Palette.muted,
-                      fontSize: 16,
-                      height: 1.4,
+                      fontSize: 17,
+                      height: 1.35,
                     ),
                   ),
-                  const SizedBox(height: 28),
+                  const SizedBox(height: 24),
                 ],
                 SegmentedButton<SourceType>(
                   showSelectedIcon: false,
@@ -255,7 +259,7 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Text(
                       _problem!,
-                      style: const TextStyle(color: Palette.live),
+                      style: const TextStyle(color: Palette.error),
                     ),
                   ),
                 if (_problem != null && _detail != null)
@@ -280,6 +284,10 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
                           : context.tr('Save', 'Enregistrer'),
                     ),
                   ),
+                if (widget.first) ...[
+                  const SizedBox(height: 20),
+                  const _Help(),
+                ],
               ],
             ),
           ),
@@ -287,6 +295,31 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
       ),
     );
   }
+}
+
+class _Help extends StatelessWidget {
+  const _Help();
+
+  @override
+  Widget build(BuildContext context) => ExpansionTile(
+    title: Text(context.tr('Get help', 'Obtenir de l’aide')),
+    tilePadding: EdgeInsets.zero,
+    childrenPadding: const EdgeInsets.only(bottom: 16),
+    shape: const Border(),
+    collapsedShape: const Border(),
+    iconColor: Palette.text,
+    collapsedIconColor: Palette.text,
+    textColor: Palette.text,
+    children: [
+      Text(
+        context.tr(
+          'Your provider sent you an address, a username and a password, or one long link. You can paste the long link in “Server address” and leave the other boxes empty.',
+          'Votre fournisseur vous a envoyé une adresse, un identifiant et un mot de passe, ou un seul long lien. Vous pouvez coller ce lien dans « Adresse du serveur » et laisser les autres cases vides.',
+        ),
+        style: const TextStyle(color: Palette.muted, height: 1.4),
+      ),
+    ],
+  );
 }
 
 class _ImportProgress extends StatelessWidget {

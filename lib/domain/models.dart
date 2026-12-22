@@ -149,6 +149,11 @@ class CatalogItem {
 
   String get key => '${kind.name}:$groupId';
 
+  bool get isNew =>
+      kind != MediaKind.channel &&
+      added != null &&
+      DateTime.now().millisecondsSinceEpoch ~/ 1000 - added! < 14 * 86400;
+
   String get versionLabel {
     final parts = [?language, ...tags];
     return parts.isEmpty ? title : parts.join(' · ');

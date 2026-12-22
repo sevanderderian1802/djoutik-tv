@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../core/brand.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
 import '../data/downloads/download_manager.dart';
@@ -120,6 +121,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
         : const <CatalogItem>[];
 
     return Scaffold(
+      backgroundColor: Palette.ink,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
@@ -191,8 +193,8 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Color(0x660B0C10),
-                          Color(0x000B0C10),
+                          Color(0x66000000),
+                          Color(0x00000000),
                           Palette.ink,
                         ],
                         stops: [0, 0.45, 1],
@@ -207,6 +209,11 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             sliver: SliverList.list(
               children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: KindLabel(item.kind),
+                ),
+                const SizedBox(height: 6),
                 Text(
                   tmdb?.title.title ?? item.cleanTitle,
                   style: Theme.of(context).textTheme.headlineMedium,
@@ -221,7 +228,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                       Text(
                         '★ ${tmdb!.rating!.toStringAsFixed(1)}',
                         style: const TextStyle(
-                          color: Palette.accent,
+                          color: Palette.match,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -245,10 +252,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                   const SizedBox(height: 10),
                 ],
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Palette.text,
-                    foregroundColor: Palette.ink,
-                  ),
+                  style: lightButton,
                   onPressed: item.kind == MediaKind.series && next == null
                       ? null
                       : () => item.kind == MediaKind.movie
@@ -314,7 +318,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: Text(
-                      tmdb?.genres.join(' · ') ?? fallback!.genre!,
+                      tmdb?.genres.join('  •  ') ?? fallback!.genre!,
                       style: const TextStyle(color: Palette.muted),
                     ),
                   ),
@@ -404,23 +408,48 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
           child: Row(
             children: [
               Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: PopupMenuButton<int>(
+                    enabled: seasons.length > 1,
+                    initialValue: _season,
+                    tooltip: context.tr(
+                      'Choose a season',
+                      'Choisir une saison',
+                    ),
+                    onSelected: (s) {
+                      setState(() => _season = s);
+                      unawaited(_loadStills());
+                    },
+                    itemBuilder: (context) => [
                       for (final s in seasons)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(context.tr('Season $s', 'Saison $s')),
-                            selected: s == _season,
-                            onSelected: (_) {
-                              setState(() => _season = s);
-                              unawaited(_loadStills());
-                            },
-                          ),
+                        PopupMenuItem(
+                          value: s,
+                          child: Text(context.tr('Season $s', 'Saison $s')),
                         ),
                     ],
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF242424),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: Palette.line),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            context.tr('Season $_season', 'Saison $_season'),
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (seasons.length > 1)
+                            const Icon(Icons.arrow_drop_down),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -514,7 +543,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                 leading: Icon(
                   Icons.check,
                   color: v.id == _version.id
-                      ? Palette.accent
+                      ? Palette.text
                       : Colors.transparent,
                 ),
                 title: Text(v.versionLabel),
@@ -658,7 +687,7 @@ class _Shortcut extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(
     child: InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(4),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Column(
@@ -775,7 +804,7 @@ class _EpisodeTile extends ConsumerWidget {
             Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(4),
                   child: SizedBox(
                     width: 128,
                     height: 72,
@@ -788,7 +817,13 @@ class _EpisodeTile extends ConsumerWidget {
                           fallback: const ColoredBox(color: Palette.raised),
                         ),
                         const Center(
-                          child: Icon(Icons.play_circle_outline, size: 30),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Color(0x80000000),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(Icons.play_circle_outline, size: 36),
+                          ),
                         ),
                         if (progress != null)
                           Align(
@@ -836,7 +871,7 @@ class _EpisodeTile extends ConsumerWidget {
                   icon: switch (download?.status) {
                     'complete' => const Icon(
                       Icons.download_done,
-                      color: Palette.accent,
+                      color: Palette.text,
                     ),
                     null ||
                     'failed' ||

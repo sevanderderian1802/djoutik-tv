@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'core/brand.dart';
 import 'core/platform.dart';
 import 'core/state.dart';
 import 'core/ui.dart';
@@ -79,9 +80,11 @@ class _DjoutikAppState extends ConsumerState<DjoutikApp>
         locale: Locale(code),
         supportedLocales: const [Locale('en'), Locale('fr')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: hasSource
-            ? const ProfileGate(child: Shell())
-            : const SourceScreen(first: true),
+        home: Intro(
+          child: hasSource
+              ? const ProfileGate(child: Shell())
+              : const SourceScreen(first: true),
+        ),
       ),
     );
   }

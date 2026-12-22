@@ -498,8 +498,8 @@ class _TopResult extends ConsumerWidget {
                     ),
                     const SizedBox(height: 10),
                     FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 40),
+                      style: lightButton.copyWith(
+                        minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
                       ),
                       onPressed: () {
                         onOpen();

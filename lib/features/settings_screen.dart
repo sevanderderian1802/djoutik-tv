@@ -51,7 +51,7 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   title: Text(e.value),
                   trailing: e.key == value
-                      ? const Icon(Icons.check, color: Palette.accent)
+                      ? const Icon(Icons.check, color: Palette.text)
                       : null,
                   onTap: () {
                     set(e.key);
@@ -109,7 +109,7 @@ class SettingsScreen extends ConsumerWidget {
                 ? null
                 : Text(
                     context.failure(refresh.error!),
-                    style: const TextStyle(color: Palette.live),
+                    style: const TextStyle(color: Palette.error),
                   ),
             onTap: refresh.busy
                 ? null
@@ -155,7 +155,7 @@ class SettingsScreen extends ConsumerWidget {
                     )
                   : context.tr('Active', 'Active'),
               style: TextStyle(
-                color: s.tmdbKey.isEmpty ? Palette.accent : Palette.muted,
+                color: s.tmdbKey.isEmpty ? Palette.text : Palette.muted,
               ),
             ),
             trailing: const Icon(Icons.chevron_right, color: Palette.muted),

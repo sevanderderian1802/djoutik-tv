@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/brand.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
 import '../data/library.dart';
@@ -166,11 +167,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               'Trending ${k == MediaKind.movie ? 'movies' : 'TV shows'}',
               '${kindName(k)} en tendance',
             );
-            return PosterRow(
-              title: title,
-              items: trending[k]!,
-              onMore: () => seeAll(title, trending[k]!),
-            );
+            return trending[k]!.length < 10
+                ? PosterRow(
+                    title: title,
+                    items: trending[k]!,
+                    onMore: () => seeAll(title, trending[k]!),
+                  )
+                : TopTenRow(
+                    title: context.tr(
+                      'Top 10 ${k == MediaKind.movie ? 'movies' : 'TV shows'} this week',
+                      'Top 10 des ${k == MediaKind.movie ? 'films' : 'séries'} cette semaine',
+                    ),
+                    items: trending[k]!.take(10).toList(),
+                    onMore: () => seeAll(title, trending[k]!),
+                  );
           },
       for (final k in kinds)
         if (recent[k]!.isNotEmpty)
@@ -224,14 +234,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             SliverAppBar(
               floating: true,
               titleSpacing: 16,
-              title: const Text(
-                'Djoutik TV',
-                style: TextStyle(
-                  color: Palette.accent,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.6,
+              flexibleSpace: const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0xB3000000),
+                      Color(0x80000000),
+                      Color(0x00000000),
+                    ],
+                    stops: [0, 0.6, 1],
+                  ),
                 ),
               ),
+              title: const Wordmark(height: 30),
               actions: [
                 if (refresh.busy || refresh.guideLoading)
                   const Padding(
@@ -283,7 +300,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   padding: const EdgeInsets.all(16),
                   child: Text(
                     context.failure(refresh.error!),
-                    style: const TextStyle(color: Palette.live),
+                    style: const TextStyle(color: Palette.error),
                   ),
                 ),
               ),
@@ -337,8 +354,18 @@ class _Hero extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: GestureDetector(
         onTap: () => openDetails(context, item),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: const [
+              BoxShadow(color: Color(0x99000000), blurRadius: 28),
+            ],
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0x40FFFFFF)),
+          ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(context).height * 0.62,
@@ -359,7 +386,7 @@ class _Hero extends ConsumerWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x000B0C10), Color(0xF20B0C10)],
+                        colors: [Color(0x00000000), Color(0xF2000000)],
                         stops: [0.45, 1],
                       ),
                     ),
@@ -369,6 +396,8 @@ class _Hero extends ConsumerWidget {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
+                        KindLabel(item.kind),
+                        const SizedBox(height: 8),
                         if (logo == null)
                           title
                         else
@@ -384,7 +413,7 @@ class _Hero extends ConsumerWidget {
                           Padding(
                             padding: const EdgeInsets.only(top: 10),
                             child: Text(
-                              details.genres.take(3).join(' · '),
+                              details.genres.take(3).join('  •  '),
                               style: const TextStyle(
                                 color: Palette.text,
                                 fontSize: 13,
@@ -396,10 +425,7 @@ class _Hero extends ConsumerWidget {
                           children: [
                             Expanded(
                               child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: Palette.text,
-                                  foregroundColor: Palette.ink,
-                                ),
+                                style: lightButton,
                                 onPressed: () => playItem(context, ref, item),
                                 icon: const Icon(Icons.play_arrow_rounded),
                                 label: Text(context.tr('Play', 'Lecture')),
@@ -408,10 +434,7 @@ class _Hero extends ConsumerWidget {
                             const SizedBox(width: 10),
                             Expanded(
                               child: FilledButton.icon(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: Palette.raised,
-                                  foregroundColor: Palette.text,
-                                ),
+                                style: greyButton,
                                 onPressed: () {
                                   library.setMyList(profile.id, item, !listed);
                                   ref.read(revisionProvider.notifier).bump();
@@ -507,7 +530,7 @@ class LiveNowRow extends ConsumerWidget {
               final now = library.nowPlaying(c.sourceId, c);
               return Material(
                 color: Palette.panel,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(4),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => playChannel(context, ref, c, channels: channels),

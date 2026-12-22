@@ -807,7 +807,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               dense: true,
               leading: Icon(
                 Icons.check,
-                color: selected ? Palette.accent : Colors.transparent,
+                color: selected ? Palette.text : Colors.transparent,
               ),
               title: Text(label),
               selected: selected,

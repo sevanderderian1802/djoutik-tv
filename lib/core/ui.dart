@@ -5,33 +5,90 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/net/http_gateway.dart';
 import '../data/tmdb/tmdb_api.dart';
 import '../domain/models.dart';
+import 'brand.dart';
 import 'state.dart';
 
 abstract final class Palette {
-  static const ink = Color(0xFF0B0C10);
-  static const panel = Color(0xFF16181F);
-  static const raised = Color(0xFF22252F);
-  static const line = Color(0xFF2E3240);
-  static const text = Color(0xFFF5F3EE);
-  static const muted = Color(0xFFA5A8B5);
-  static const accent = Color(0xFFFFC53D);
-  static const live = Color(0xFFFF5A4F);
+  static const ink = Color(0xFF000000);
+  static const panel = Color(0xFF1F1F1F);
+  static const raised = Color(0xFF333333);
+  static const secondary = Color(0xB36D6D6E);
+  static const line = Color(0xFF404040);
+  static const border = Color(0xFF808080);
+  static const text = Color(0xFFFFFFFF);
+  static const soft = Color(0xFFD2D2D2);
+  static const muted = Color(0xFFBCBCBC);
+  static const accent = Color(0xFFE50914);
+  static const accentDark = Color(0xFFB1060F);
+  static const live = Color(0xFFF50723);
+  static const error = Color(0xFFFF5A5F);
+  static const match = Color(0xFF46D369);
   static const profiles = [
-    0xFFFFC53D,
-    0xFFFF7A59,
-    0xFF4FC3A1,
-    0xFF6C8CFF,
-    0xFFD77BFF,
-    0xFFFF6F91,
+    0xFFE50914,
+    0xFF0E9FB5,
+    0xFF7A0BE0,
+    0xFFF5A300,
+    0xFF1FA463,
+    0xFF0071EB,
   ];
 }
+
+class FieldBorder extends OutlineInputBorder {
+  const FieldBorder({super.borderSide})
+    : super(borderRadius: const BorderRadius.all(Radius.circular(4)));
+
+  @override
+  bool get isOutline => false;
+
+  @override
+  FieldBorder copyWith({
+    BorderSide? borderSide,
+    BorderRadius? borderRadius,
+    double? gapPadding,
+  }) => FieldBorder(borderSide: borderSide ?? this.borderSide);
+
+  @override
+  FieldBorder scale(double t) => FieldBorder(borderSide: borderSide.scale(t));
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => a is FieldBorder
+      ? FieldBorder(borderSide: BorderSide.lerp(a.borderSide, borderSide, t))
+      : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) => b is FieldBorder
+      ? FieldBorder(borderSide: BorderSide.lerp(borderSide, b.borderSide, t))
+      : super.lerpTo(b, t);
+
+  @override
+  void paint(
+    Canvas canvas,
+    Rect rect, {
+    double? gapStart,
+    double gapExtent = 0,
+    double gapPercentage = 0,
+    TextDirection? textDirection,
+  }) => super.paint(canvas, rect, textDirection: textDirection);
+}
+
+final lightButton = FilledButton.styleFrom(
+  backgroundColor: Palette.text,
+  foregroundColor: Palette.ink,
+);
+
+final greyButton = FilledButton.styleFrom(
+  backgroundColor: Palette.secondary,
+  foregroundColor: Palette.text,
+);
 
 ThemeData buildTheme() {
   const scheme = ColorScheme.dark(
     primary: Palette.accent,
-    onPrimary: Palette.ink,
+    onPrimary: Palette.text,
     secondary: Palette.accent,
-    onSecondary: Palette.ink,
+    onSecondary: Palette.text,
+    secondaryContainer: Palette.raised,
+    onSecondaryContainer: Palette.text,
     surface: Palette.ink,
     onSurface: Palette.text,
     onSurfaceVariant: Palette.muted,
@@ -39,21 +96,38 @@ ThemeData buildTheme() {
     surfaceContainer: Palette.panel,
     surfaceContainerHigh: Palette.panel,
     surfaceContainerLow: Palette.panel,
-    outline: Palette.line,
+    outline: Palette.border,
     outlineVariant: Palette.line,
-    error: Palette.live,
+    error: Palette.error,
   );
   final base = ThemeData(
     colorScheme: scheme,
-    scaffoldBackgroundColor: Palette.ink,
+    fontFamily: 'HankenGrotesk',
+    scaffoldBackgroundColor: Colors.transparent,
+    canvasColor: Colors.transparent,
     useMaterial3: true,
   );
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(4));
+  const buttonText = TextStyle(
+    fontFamily: 'HankenGrotesk',
+    fontWeight: FontWeight.w700,
+    fontSize: 16,
+  );
   return base.copyWith(
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {
+        for (final p in TargetPlatform.values) p: const CinemaTransitions(),
+      },
+    ),
     textTheme: base.textTheme.copyWith(
+      bodyLarge: base.textTheme.bodyLarge?.copyWith(letterSpacing: 0),
+      bodyMedium: base.textTheme.bodyMedium?.copyWith(letterSpacing: 0),
+      bodySmall: base.textTheme.bodySmall?.copyWith(letterSpacing: 0),
       headlineMedium: base.textTheme.headlineMedium?.copyWith(
         fontWeight: FontWeight.w800,
-        letterSpacing: -0.5,
+        fontSize: 30,
+        height: 1.15,
+        letterSpacing: -0.4,
       ),
       titleLarge: base.textTheme.titleLarge?.copyWith(
         fontWeight: FontWeight.w700,
@@ -61,75 +135,181 @@ ThemeData buildTheme() {
       ),
       titleMedium: base.textTheme.titleMedium?.copyWith(
         fontWeight: FontWeight.w700,
+        fontSize: 19,
+        letterSpacing: -0.1,
       ),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Palette.ink,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
       centerTitle: false,
+      titleTextStyle: TextStyle(
+        fontFamily: 'HankenGrotesk',
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        color: Palette.text,
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: Palette.ink,
+      backgroundColor: const Color(0xFF0B0B0B),
+      surfaceTintColor: Colors.transparent,
       indicatorColor: Colors.transparent,
-      height: 64,
+      height: 62,
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
+          size: 25,
           color: s.contains(WidgetState.selected)
-              ? Palette.accent
-              : Palette.muted,
+              ? Palette.text
+              : const Color(0xFF999999),
         ),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
         (s) => TextStyle(
           fontSize: 11,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w500,
           color: s.contains(WidgetState.selected)
               ? Palette.text
-              : Palette.muted,
+              : const Color(0xFF999999),
         ),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        backgroundColor: Palette.accent,
+        foregroundColor: Palette.text,
+        disabledBackgroundColor: Palette.raised,
+        disabledForegroundColor: Palette.border,
         shape: shape,
         minimumSize: const Size(0, 46),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+        iconSize: 26,
+        textStyle: buttonText,
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(foregroundColor: Palette.text),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Palette.text,
+        side: const BorderSide(color: Palette.border),
+        shape: shape,
+        minimumSize: const Size(0, 46),
+        textStyle: buttonText,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: Palette.text,
+        shape: shape,
+        textStyle: buttonText.copyWith(fontSize: 15),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        backgroundColor: const Color(0x80000000),
+        foregroundColor: Palette.muted,
+        selectedBackgroundColor: const Color(0x33FFFFFF),
+        selectedForegroundColor: Palette.text,
+        side: const BorderSide(color: Palette.border),
+        shape: shape,
+        minimumSize: const Size(0, 44),
+        textStyle: buttonText.copyWith(fontSize: 15),
       ),
     ),
     chipTheme: base.chipTheme.copyWith(
-      backgroundColor: Palette.panel,
-      selectedColor: Palette.accent,
-      side: const BorderSide(color: Palette.line),
+      backgroundColor: Colors.transparent,
+      selectedColor: Palette.text,
+      side: const BorderSide(color: Palette.border),
       shape: const StadiumBorder(),
       showCheckmark: false,
-      labelStyle: const TextStyle(color: Palette.text),
-      secondaryLabelStyle: const TextStyle(color: Palette.ink),
+      iconTheme: const IconThemeData(color: Palette.text),
+      labelStyle: const TextStyle(
+        fontFamily: 'HankenGrotesk',
+        fontWeight: FontWeight.w500,
+        color: Palette.text,
+      ),
+      secondaryLabelStyle: const TextStyle(
+        fontFamily: 'HankenGrotesk',
+        fontWeight: FontWeight.w700,
+        color: Palette.ink,
+      ),
     ),
-    inputDecorationTheme: InputDecorationTheme(
+    inputDecorationTheme: const InputDecorationTheme(
       filled: true,
-      fillColor: Palette.panel,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Palette.line),
+      fillColor: Color(0xB3161616),
+      contentPadding: EdgeInsets.fromLTRB(16, 10, 16, 10),
+      constraints: BoxConstraints(minHeight: 56),
+      labelStyle: TextStyle(color: Palette.muted),
+      floatingLabelStyle: TextStyle(color: Palette.muted),
+      hintStyle: TextStyle(color: Palette.border),
+      suffixIconColor: Palette.muted,
+      prefixIconColor: Palette.muted,
+      border: FieldBorder(borderSide: BorderSide(color: Palette.border)),
+      enabledBorder: FieldBorder(borderSide: BorderSide(color: Palette.border)),
+      disabledBorder: FieldBorder(borderSide: BorderSide(color: Palette.line)),
+      focusedBorder: FieldBorder(
+        borderSide: BorderSide(color: Palette.text, width: 2),
       ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Palette.line),
-      ),
+    ),
+    textSelectionTheme: const TextSelectionThemeData(
+      cursorColor: Palette.text,
+      selectionColor: Color(0x66E50914),
+      selectionHandleColor: Palette.accent,
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Palette.panel,
+      surfaceTintColor: Colors.transparent,
+      shape: shape,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: const Color(0xF2141414),
+      surfaceTintColor: Colors.transparent,
+      shape: shape.copyWith(side: const BorderSide(color: Palette.line)),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Palette.panel,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
+      dragHandleColor: Palette.border,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(10)),
+      ),
+    ),
+    listTileTheme: const ListTileThemeData(
+      iconColor: Palette.soft,
+      selectedColor: Palette.text,
+      selectedTileColor: Palette.raised,
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: const WidgetStatePropertyAll(Palette.text),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected)
+            ? Palette.accent
+            : const Color(0xFF5A5A5A),
+      ),
+    ),
+    sliderTheme: const SliderThemeData(
+      trackHeight: 4,
+      activeTrackColor: Palette.live,
+      secondaryActiveTrackColor: Palette.soft,
+      inactiveTrackColor: Palette.border,
+      thumbColor: Palette.live,
+      overlayColor: Color(0x33F50723),
+      thumbShape: RoundSliderThumbShape(enabledThumbRadius: 8),
     ),
     snackBarTheme: const SnackBarThemeData(
       backgroundColor: Palette.raised,
-      contentTextStyle: TextStyle(color: Palette.text),
+      contentTextStyle: TextStyle(
+        fontFamily: 'HankenGrotesk',
+        color: Palette.text,
+      ),
       behavior: SnackBarBehavior.floating,
     ),
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: Palette.accent,
-      linearTrackColor: Palette.line,
+      linearTrackColor: Color(0xFF4D4D4D),
     ),
   );
 }
@@ -326,9 +506,10 @@ class TitleFallback extends StatelessWidget {
       ),
     ),
     padding: const EdgeInsets.all(8),
-    alignment: Alignment.bottomLeft,
+    alignment: Alignment.center,
     child: Text(
       title,
+      textAlign: TextAlign.center,
       maxLines: 4,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(
@@ -360,7 +541,7 @@ class Poster extends ConsumerWidget {
       child: AspectRatio(
         aspectRatio: 2 / 3,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(4),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -371,6 +552,28 @@ class Poster extends ConsumerWidget {
                     ? fallback
                     : _TmdbPoster(item, fallback),
               ),
+              if (item.isNew)
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(6, 2, 6, 3),
+                    decoration: const BoxDecoration(
+                      color: Palette.accent,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(3),
+                      ),
+                    ),
+                    child: Text(
+                      context.tr('Recently added', 'Ajout récent'),
+                      maxLines: 1,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
               Material(
                 type: MaterialType.transparency,
                 child: InkWell(onTap: onTap, onLongPress: onLongPress),
@@ -499,24 +702,24 @@ class EmptyState extends StatelessWidget {
 }
 
 class Badge2 extends StatelessWidget {
-  const Badge2(this.text, {this.color = Palette.raised, super.key});
+  const Badge2(this.text, {this.color, super.key});
 
   final String text;
-  final Color color;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(4),
+      border: color == null ? Border.all(color: Palette.border) : null,
+      borderRadius: BorderRadius.circular(3),
     ),
     child: Text(
       text,
       style: TextStyle(
         fontSize: 11,
-        fontWeight: FontWeight.w700,
-        color: color == Palette.accent ? Palette.ink : Palette.text,
+        fontWeight: color == null ? FontWeight.w500 : FontWeight.w700,
       ),
     ),
   );
@@ -529,21 +732,50 @@ class ProfileAvatar extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: Color(profile.color),
-      borderRadius: BorderRadius.circular(size * 0.18),
-    ),
-    child: Text(
-      profile.name.isEmpty ? '?' : profile.name.characters.first.toUpperCase(),
-      style: TextStyle(
-        color: Palette.ink,
-        fontWeight: FontWeight.w800,
-        fontSize: size * 0.48,
-      ),
+  Widget build(BuildContext context) => Semantics(
+    label: profile.name,
+    child: CustomPaint(
+      size: Size.square(size),
+      painter: _FacePainter(Color(profile.color)),
     ),
   );
+}
+
+class _FacePainter extends CustomPainter {
+  const _FacePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    final box = Offset.zero & size;
+    final eye = Paint()..color = Palette.text;
+    canvas
+      ..drawRRect(
+        RRect.fromRectAndRadius(box, Radius.circular(s * 0.05)),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [color, Color.lerp(color, Palette.text, 0.3)!],
+            stops: const [0.45, 1],
+          ).createShader(box),
+      )
+      ..drawCircle(Offset(s * 0.25, s * 0.36), s * 0.065, eye)
+      ..drawCircle(Offset(s * 0.75, s * 0.36), s * 0.065, eye)
+      ..drawPath(
+        Path()
+          ..moveTo(s * 0.34, s * 0.62)
+          ..quadraticBezierTo(s * 0.6, s * 0.76, s * 0.8, s * 0.58),
+        Paint()
+          ..color = Palette.text
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = s * 0.05,
+      );
+  }
+
+  @override
+  bool shouldRepaint(_FacePainter old) => old.color != color;
 }
