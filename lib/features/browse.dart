@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/adaptive.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
 import '../data/library.dart';
@@ -25,7 +26,7 @@ class PosterRow extends ConsumerWidget {
     children: [
       SectionTitle(title, onMore: onMore),
       SizedBox(
-        height: 168,
+        height: context.wide ? 204 : 168,
         child: ListView.separated(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           scrollDirection: Axis.horizontal,
@@ -143,7 +144,7 @@ class ContinueRow extends ConsumerWidget {
     children: [
       SectionTitle(title),
       SizedBox(
-        height: 206,
+        height: context.wide ? 242 : 206,
         child: ListView.separated(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           scrollDirection: Axis.horizontal,
@@ -152,7 +153,7 @@ class ContinueRow extends ConsumerWidget {
           itemBuilder: (context, i) {
             final e = entries[i];
             return SizedBox(
-              width: 112,
+              width: context.wide ? 136 : 112,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -215,8 +216,8 @@ class PosterGrid extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => GridView.builder(
     controller: controller,
     padding: padding,
-    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-      maxCrossAxisExtent: 136,
+    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: context.wide ? 168 : 136,
       childAspectRatio: 2 / 3,
       crossAxisSpacing: 8,
       mainAxisSpacing: 8,

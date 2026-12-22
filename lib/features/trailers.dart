@@ -8,19 +8,25 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
+import '../core/adaptive.dart';
 import '../core/state.dart';
 import '../core/suggestions.dart';
 import '../core/ui.dart';
+import 'people.dart';
 
-class TrailerRow extends ConsumerWidget {
-  const TrailerRow({
+typedef Trailer = ({String key, String title});
+
+class CastAndTrailers extends ConsumerWidget {
+  const CastAndTrailers({
+    required this.cast,
     required this.trailers,
     required this.name,
     this.backdrop,
     super.key,
   });
 
-  final List<({String key, String title})> trailers;
+  final List<CastMember> cast;
+  final List<Trailer> trailers;
   final String name;
   final String? backdrop;
 
@@ -32,10 +38,48 @@ class TrailerRow extends ConsumerWidget {
             when state.available)
           (key: t.key, title: t.title.isEmpty ? state.title : t.title),
     ];
-    if (shown.isEmpty) return const SizedBox.shrink();
-    final width = shown.length == 1
-        ? (MediaQuery.sizeOf(context).width - 32).clamp(236.0, 420.0)
-        : 270.0;
+    Widget row(double width) =>
+        TrailerRow(shown: shown, name: name, backdrop: backdrop, width: width);
+    if (context.wide && cast.isNotEmpty && shown.length == 1) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: CastRow(cast, wrap: true)),
+          SizedBox(width: 372, child: row(340)),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (cast.isNotEmpty) CastRow(cast),
+        if (shown.isNotEmpty)
+          row(
+            shown.length > 1
+                ? 270
+                : (MediaQuery.sizeOf(context).width - 32).clamp(236, 420),
+          ),
+      ],
+    );
+  }
+}
+
+class TrailerRow extends StatelessWidget {
+  const TrailerRow({
+    required this.shown,
+    required this.name,
+    required this.width,
+    this.backdrop,
+    super.key,
+  });
+
+  final List<({String key, String? title})> shown;
+  final String name;
+  final double width;
+  final String? backdrop;
+
+  @override
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -232,7 +276,9 @@ onStateChange:function(e){if(e.data===0)App.postMessage('end')}}})}
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Palette.ink,
-    appBar: MediaQuery.orientationOf(context) == Orientation.landscape
+    appBar:
+        !context.wide &&
+            MediaQuery.orientationOf(context) == Orientation.landscape
         ? null
         : AppBar(
             backgroundColor: Palette.ink,

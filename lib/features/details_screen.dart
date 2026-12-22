@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/adaptive.dart';
 import '../core/brand.dart';
 import '../core/state.dart';
 import '../core/suggestions.dart';
@@ -126,13 +127,147 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
         ? library.versions(item.sourceId, item.kind, item.groupId)
         : const <CatalogItem>[];
 
+    final main = [
+      Align(alignment: Alignment.centerLeft, child: KindLabel(item.kind)),
+      const SizedBox(height: 6),
+      Text(
+        tmdb?.title.title ?? item.cleanTitle,
+        style: Theme.of(context).textTheme.headlineMedium,
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 10,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (insight?.percent case final percent? when percent >= 50)
+            Text(
+              context.matchLabel(percent),
+              style: const TextStyle(
+                color: Palette.match,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          if (item.year ?? tmdb?.title.year case final year?)
+            Text('$year', style: const TextStyle(color: Palette.muted)),
+          if (runtime != null && runtime > 0)
+            Text(
+              formatMinutes(runtime),
+              style: const TextStyle(color: Palette.muted),
+            ),
+          if (seasons.isNotEmpty)
+            Text(
+              context.tr(
+                '${seasons.length} season${seasons.length > 1 ? 's' : ''}',
+                '${seasons.length} saison${seasons.length > 1 ? 's' : ''}',
+              ),
+              style: const TextStyle(color: Palette.muted),
+            ),
+          if ((tmdb?.rating ?? item.rating ?? 0) > 0)
+            Text(
+              '★ ${(tmdb?.rating ?? item.rating!).toStringAsFixed(1)}',
+              style: const TextStyle(color: Palette.muted),
+            ),
+          if (_version.language != null) Badge2(_version.language!),
+          for (final t in _version.tags) Badge2(t),
+        ],
+      ),
+      if (why != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(why, style: const TextStyle(fontSize: 14)),
+        ),
+      const SizedBox(height: 16),
+      if (resume != null) ...[
+        LinearProgressIndicator(value: resume.fraction),
+        const SizedBox(height: 10),
+      ],
+      FilledButton.icon(
+        style: lightButton,
+        onPressed: item.kind == MediaKind.series && next == null
+            ? null
+            : () => item.kind == MediaKind.movie
+                  ? playItem(context, ref, item)
+                  : playEpisode(
+                      context,
+                      ref,
+                      _version,
+                      next!.episode,
+                      _episodes!,
+                    ),
+        icon: const Icon(Icons.play_arrow_rounded),
+        label: Text(_playLabel(context, resume != null, next?.episode)),
+      ),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          _Shortcut(
+            icon: listed ? Icons.check : Icons.add,
+            label: context.tr('My List', 'Ma liste'),
+            onTap: () {
+              library.setMyList(profile.id, item, !listed);
+              ref.read(revisionProvider.notifier).bump();
+            },
+          ),
+          _Shortcut(
+            icon: rating == null
+                ? Icons.thumb_up_outlined
+                : ratingLook(context, rating).on,
+            label: rating == null
+                ? context.tr('Rate', 'Évaluer')
+                : context.tr('Rated', 'Évalué'),
+            onTap: () => showRatingSheet(context, item),
+          ),
+          if (item.kind == MediaKind.movie) _DownloadShortcut(item: item),
+          if (item.kind == MediaKind.movie && resume != null)
+            _Shortcut(
+              icon: Icons.replay,
+              label: context.tr('From start', 'Depuis le début'),
+              onTap: () => playItem(context, ref, item, fromStart: true),
+            ),
+          if (versions.length > 1)
+            _Shortcut(
+              icon: Icons.tune,
+              label: context.tr(
+                '${versions.length} versions',
+                '${versions.length} versions',
+              ),
+              onTap: () => _chooseVersion(versions),
+            ),
+        ],
+      ),
+    ];
+    final about = [
+      if (overview != null) ...[
+        const SizedBox(height: 14),
+        _Expandable(overview),
+      ],
+      if (genres.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        _Fact(context.tr('Genres', 'Genres'), genres.join(', ')),
+      ],
+      if (directors.isNotEmpty) ...[
+        const SizedBox(height: 4),
+        _Fact(
+          item.kind == MediaKind.series
+              ? context.tr('Created by', 'Création')
+              : context.tr('Director', 'Réalisation'),
+          directors.join(', '),
+        ),
+      ],
+    ];
+
     return Scaffold(
       backgroundColor: Palette.ink,
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
             pinned: true,
-            expandedHeight: (backdrop ?? item.image) == null ? 120 : 300,
+            expandedHeight: (backdrop ?? item.image) == null
+                ? 120
+                : context.wide
+                ? (MediaQuery.sizeOf(context).width * 0.5).clamp(340, 420)
+                : 300,
             backgroundColor: Palette.ink,
             actions: [
               PopupMenuButton<String>(
@@ -213,155 +348,27 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
           ),
           SliverPadding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverList.list(
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: KindLabel(item.kind),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  tmdb?.title.title ?? item.cleanTitle,
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (insight?.percent case final percent? when percent >= 50)
-                      Text(
-                        context.matchLabel(percent),
-                        style: const TextStyle(
-                          color: Palette.match,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    if (item.year ?? tmdb?.title.year case final year?)
-                      Text(
-                        '$year',
-                        style: const TextStyle(color: Palette.muted),
-                      ),
-                    if (runtime != null && runtime > 0)
-                      Text(
-                        formatMinutes(runtime),
-                        style: const TextStyle(color: Palette.muted),
-                      ),
-                    if (seasons.isNotEmpty)
-                      Text(
-                        context.tr(
-                          '${seasons.length} season${seasons.length > 1 ? 's' : ''}',
-                          '${seasons.length} saison${seasons.length > 1 ? 's' : ''}',
-                        ),
-                        style: const TextStyle(color: Palette.muted),
-                      ),
-                    if ((tmdb?.rating ?? item.rating ?? 0) > 0)
-                      Text(
-                        '★ ${(tmdb?.rating ?? item.rating!).toStringAsFixed(1)}',
-                        style: const TextStyle(color: Palette.muted),
-                      ),
-                    if (_version.language != null) Badge2(_version.language!),
-                    for (final t in _version.tags) Badge2(t),
-                  ],
-                ),
-                if (why != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(why, style: const TextStyle(fontSize: 14)),
-                  ),
-                const SizedBox(height: 16),
-                if (resume != null) ...[
-                  LinearProgressIndicator(value: resume.fraction),
-                  const SizedBox(height: 10),
-                ],
-                FilledButton.icon(
-                  style: lightButton,
-                  onPressed: item.kind == MediaKind.series && next == null
-                      ? null
-                      : () => item.kind == MediaKind.movie
-                            ? playItem(context, ref, item)
-                            : playEpisode(
-                                context,
-                                ref,
-                                _version,
-                                next!.episode,
-                                _episodes!,
-                              ),
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text(
-                    _playLabel(context, resume != null, next?.episode),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    _Shortcut(
-                      icon: listed ? Icons.check : Icons.add,
-                      label: context.tr('My List', 'Ma liste'),
-                      onTap: () {
-                        library.setMyList(profile.id, item, !listed);
-                        ref.read(revisionProvider.notifier).bump();
-                      },
-                    ),
-                    _Shortcut(
-                      icon: rating == null
-                          ? Icons.thumb_up_outlined
-                          : ratingLook(context, rating).on,
-                      label: rating == null
-                          ? context.tr('Rate', 'Évaluer')
-                          : context.tr('Rated', 'Évalué'),
-                      onTap: () => showRatingSheet(context, item),
-                    ),
-                    if (item.kind == MediaKind.movie)
-                      _DownloadShortcut(item: item),
-                    if (item.kind == MediaKind.movie && resume != null)
-                      _Shortcut(
-                        icon: Icons.replay,
-                        label: context.tr('From start', 'Depuis le début'),
-                        onTap: () =>
-                            playItem(context, ref, item, fromStart: true),
-                      ),
-                    if (versions.length > 1)
-                      _Shortcut(
-                        icon: Icons.tune,
-                        label: context.tr(
-                          '${versions.length} versions',
-                          '${versions.length} versions',
-                        ),
-                        onTap: () => _chooseVersion(versions),
-                      ),
-                  ],
-                ),
-                if (overview != null) ...[
-                  const SizedBox(height: 14),
-                  _Expandable(overview),
-                ],
-                if (genres.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  _Fact(context.tr('Genres', 'Genres'), genres.join(', ')),
-                ],
-                if (directors.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  _Fact(
-                    item.kind == MediaKind.series
-                        ? context.tr('Created by', 'Création')
-                        : context.tr('Director', 'Réalisation'),
-                    directors.join(', '),
-                  ),
-                ],
-              ],
+            sliver: SliverToBoxAdapter(
+              child: context.wide
+                  ? Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 11, child: _column(main)),
+                        const SizedBox(width: 32),
+                        Expanded(flex: 10, child: _column(about)),
+                      ],
+                    )
+                  : _column([...main, ...about]),
             ),
           ),
-          if (cast.isNotEmpty) SliverToBoxAdapter(child: CastRow(cast)),
-          if (trailers.isNotEmpty)
-            SliverToBoxAdapter(
-              child: TrailerRow(
-                trailers: trailers.values.toList(),
-                name: tmdb?.title.title ?? item.cleanTitle,
-                backdrop: backdrop,
-              ),
+          SliverToBoxAdapter(
+            child: CastAndTrailers(
+              cast: cast,
+              trailers: trailers.values.toList(),
+              name: tmdb?.title.title ?? item.cleanTitle,
+              backdrop: backdrop,
             ),
+          ),
           SliverToBoxAdapter(
             child: _Tabs(
               labels: [
@@ -389,6 +396,11 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
       ),
     );
   }
+
+  Widget _column(List<Widget> children) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: children,
+  );
 
   String _playLabel(BuildContext context, bool resuming, Episode? episode) {
     final action = resuming
@@ -782,7 +794,7 @@ class _ExpandableState extends State<_Expandable> {
       alignment: Alignment.topCenter,
       child: Text(
         widget.text,
-        maxLines: _open ? null : 4,
+        maxLines: _open ? null : (context.wide ? 7 : 4),
         overflow: _open ? null : TextOverflow.ellipsis,
         style: const TextStyle(height: 1.45, fontSize: 15),
       ),
@@ -821,6 +833,7 @@ class _EpisodeTile extends ConsumerWidget {
             : episode.title);
     final plot = extra?.overview ?? episode.plot;
     final minutes = (episode.durationSecs ?? 0) ~/ 60;
+    final wide = context.wide;
     return InkWell(
       onTap: onPlay,
       onLongPress: () => _menu(context, ref),
@@ -834,8 +847,8 @@ class _EpisodeTile extends ConsumerWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: SizedBox(
-                    width: 128,
-                    height: 72,
+                    width: wide ? 208 : 128,
+                    height: wide ? 117 : 72,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -889,6 +902,11 @@ class _EpisodeTile extends ConsumerWidget {
                             fontSize: 13,
                           ),
                         ),
+                      if (wide && plot != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: _plot(plot),
+                        ),
                     ],
                   ),
                 ),
@@ -917,25 +935,23 @@ class _EpisodeTile extends ConsumerWidget {
                 ),
               ],
             ),
-            if (plot != null)
+            if (!wide && plot != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8, right: 8),
-                child: Text(
-                  plot,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Palette.muted,
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
+                child: _plot(plot),
               ),
           ],
         ),
       ),
     );
   }
+
+  Widget _plot(String text) => Text(
+    text,
+    maxLines: 3,
+    overflow: TextOverflow.ellipsis,
+    style: const TextStyle(color: Palette.muted, fontSize: 13, height: 1.4),
+  );
 
   void _menu(BuildContext context, WidgetRef ref) {
     final library = ref.read(libraryProvider);

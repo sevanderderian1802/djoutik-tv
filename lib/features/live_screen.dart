@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/adaptive.dart';
 import '../core/settings.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
@@ -46,6 +47,27 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
             filter: TitleFilter(categoryId: selected),
             limit: 3000,
           );
+    final list = channels.isEmpty
+        ? EmptyState(
+            icon: Icons.star_outline,
+            title: selected == _favorites
+                ? context.tr(
+                    'No favorite channels yet',
+                    'Aucune chaîne favorite',
+                  )
+                : context.tr('No channels here', 'Aucune chaîne ici'),
+            body: selected == _favorites
+                ? context.tr(
+                    'Touch the star next to a channel to find it here.',
+                    'Touchez l’étoile à côté d’une chaîne pour la retrouver ici.',
+                  )
+                : null,
+          )
+        : switch (guide ? mode : GuideMode.channels) {
+            GuideMode.channels => _ChannelList(channels: channels),
+            GuideMode.grid => _GuideGrid(channels: channels),
+            GuideMode.columns => _GuideColumns(channels: channels),
+          };
     return Scaffold(
       appBar: AppBar(
         title: Text(context.tr('Live TV', 'TV en direct')),
@@ -86,56 +108,111 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
               ],
             ),
         ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(52),
-          child: SizedBox(
-            height: 52,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: categories.length + 1,
-              itemBuilder: (context, i) {
-                final id = i == 0 ? _favorites : categories[i - 1].id;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(
-                      i == 0
-                          ? context.tr('Favorites', 'Favoris')
-                          : categories[i - 1].name,
-                    ),
-                    selected: selected == id,
-                    onSelected: (_) => setState(() => _category = id),
+        bottom: context.wide
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(52),
+                child: SizedBox(
+                  height: 52,
+                  child: ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    itemCount: categories.length + 1,
+                    itemBuilder: (context, i) {
+                      final id = i == 0 ? _favorites : categories[i - 1].id;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(
+                            i == 0
+                                ? context.tr('Favorites', 'Favoris')
+                                : categories[i - 1].name,
+                          ),
+                          selected: selected == id,
+                          onSelected: (_) => setState(() => _category = id),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
-          ),
-        ),
+                ),
+              ),
       ),
-      body: channels.isEmpty
-          ? EmptyState(
-              icon: Icons.star_outline,
-              title: selected == _favorites
-                  ? context.tr(
-                      'No favorite channels yet',
-                      'Aucune chaîne favorite',
-                    )
-                  : context.tr('No channels here', 'Aucune chaîne ici'),
-              body: selected == _favorites
-                  ? context.tr(
-                      'Touch the star next to a channel to find it here.',
-                      'Touchez l’étoile à côté d’une chaîne pour la retrouver ici.',
-                    )
-                  : null,
+      body: context.wide
+          ? Row(
+              children: [
+                SizedBox(
+                  width: 208,
+                  child: _CategoryPane(
+                    entries: [
+                      (_favorites, context.tr('Favorites', 'Favoris')),
+                      for (final c in categories) (c.id, c.name),
+                    ],
+                    selected: selected,
+                    onSelected: (id) => setState(() => _category = id),
+                  ),
+                ),
+                Expanded(child: list),
+              ],
             )
-          : switch (guide ? mode : GuideMode.channels) {
-              GuideMode.channels => _ChannelList(channels: channels),
-              GuideMode.grid => _GuideGrid(channels: channels),
-              GuideMode.columns => _GuideColumns(channels: channels),
-            },
+          : list,
     );
   }
+}
+
+class _CategoryPane extends StatelessWidget {
+  const _CategoryPane({
+    required this.entries,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final List<(String, String)> entries;
+  final String? selected;
+  final ValueChanged<String> onSelected;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: const Color(0x66000000),
+    child: ListView.builder(
+      itemCount: entries.length,
+      itemBuilder: (context, i) {
+        final (id, name) = entries[i];
+        final on = id == selected;
+        return Semantics(
+          button: true,
+          selected: on,
+          child: InkWell(
+            onTap: () => onSelected(id),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.fromLTRB(13, 8, 10, 8),
+              decoration: BoxDecoration(
+                color: on ? Palette.raised : null,
+                border: Border(
+                  left: BorderSide(
+                    width: 3,
+                    color: on ? Palette.accent : Colors.transparent,
+                  ),
+                ),
+              ),
+              child: Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.2,
+                  fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                  color: on ? Palette.text : Palette.muted,
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class _ChannelList extends ConsumerWidget {

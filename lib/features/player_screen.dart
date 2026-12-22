@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/adaptive.dart';
 import '../core/platform.dart';
 import '../core/settings.dart';
 import '../core/state.dart';
@@ -70,6 +71,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   bool _controls = true;
   bool _locked = false;
   bool _fill = false;
+  bool? _wide;
   bool _tracksApplied = false;
   bool _pip = false;
   bool _statistics = false;
@@ -87,7 +89,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final settings = ref.read(settingsProvider);
     _library = ref.read(libraryProvider);
     _profileId = ref.read(profileProvider)!.id;
-    _fill = settings.fillScreen;
     _engine = ref.read(engineFactoryProvider)(
       PlayerOptions(
         userAgent: settings.userAgent,
@@ -97,10 +98,6 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     );
     _engine.state.addListener(_onState);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    SystemChrome.setPreferredOrientations([
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
     PlatformBridge.onPictureInPicture = (value) {
       if (!mounted) return;
       setState(() => _pip = value);
@@ -115,6 +112,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _save = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
     unawaited(_open());
     _scheduleHide();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final wide = context.wide;
+    if (wide == _wide) return;
+    _wide = wide;
+    _fill = !wide && ref.read(settingsProvider).fillScreen;
+    SystemChrome.setPreferredOrientations(
+      wide
+          ? const []
+          : const [
+              DeviceOrientation.landscapeLeft,
+              DeviceOrientation.landscapeRight,
+            ],
+    );
   }
 
   Future<void> _open() async {
@@ -395,6 +409,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final video = _engine.view(fill: _fill, subtitleScale: scale);
     if (_pip) return ColoredBox(color: Colors.black, child: video);
     final failed = s.error != null && _retries >= 4 && _retry == null;
+    final fold = context.tabletopFold;
+    final height = MediaQuery.sizeOf(context).height;
     return PopScope(
       onPopInvokedWithResult: (popped, _) {
         if (popped) _saveProgress();
@@ -407,37 +423,63 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
           child: Stack(
             fit: StackFit.expand,
             children: [
-              video,
-              _Gestures(
-                onTap: _toggle,
-                onDoubleTapLeft: _locked ? null : () => _jump(-10),
-                onDoubleTapRight: _locked ? null : () => _jump(10),
-                onZap: _locked || !_request.isLive ? null : _zap,
-                onPinch: _locked ? null : (out) => setState(() => _fill = out),
-              ),
-              if (_seekFlash != 0)
-                Align(
-                  alignment: Alignment(_seekFlash > 0 ? 0.6 : -0.6, 0),
-                  child: Text(
-                    '${_seekFlash > 0 ? '+' : '−'}${_seekFlash.abs()} s',
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      shadows: [Shadow(blurRadius: 8)],
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: fold == null ? 0 : height - fold.top,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    video,
+                    _Gestures(
+                      onTap: _toggle,
+                      onDoubleTapLeft: _locked ? null : () => _jump(-10),
+                      onDoubleTapRight: _locked ? null : () => _jump(10),
+                      onZap: _locked || !_request.isLive ? null : _zap,
+                      onPinch: _locked
+                          ? null
+                          : (out) => setState(() => _fill = out),
                     ),
-                  ),
+                    if (_seekFlash != 0)
+                      Align(
+                        alignment: Alignment(_seekFlash > 0 ? 0.6 : -0.6, 0),
+                        child: Text(
+                          '${_seekFlash > 0 ? '+' : '−'}${_seekFlash.abs()} s',
+                          style: const TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w800,
+                            shadows: [Shadow(blurRadius: 8)],
+                          ),
+                        ),
+                      ),
+                    if (s.buffering && !failed && _nextIn == null)
+                      const Center(child: CircularProgressIndicator()),
+                    if (failed) _failure(),
+                    if (_statistics) _StatisticsPanel(engine: _engine),
+                    if (_nextIn != null) _nextCard(),
+                  ],
                 ),
-              if (s.buffering && !failed && _nextIn == null)
-                const Center(child: CircularProgressIndicator()),
-              if (failed) _failure(),
-              if (_statistics) _StatisticsPanel(engine: _engine),
-              if (_nextIn != null) _nextCard(),
-              IgnorePointer(
-                ignoring: !_controls,
-                child: AnimatedOpacity(
-                  opacity: _controls && _nextIn == null && !failed ? 1 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: _locked ? _lockedOverlay() : _overlay(s),
+              ),
+              Positioned(
+                left: 0,
+                top: fold?.bottom ?? 0,
+                right: 0,
+                bottom: 0,
+                child: IgnorePointer(
+                  ignoring: !_controls && fold == null,
+                  child: AnimatedOpacity(
+                    opacity:
+                        (_controls || fold != null) &&
+                            _nextIn == null &&
+                            !failed
+                        ? 1
+                        : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: _locked
+                        ? _lockedOverlay()
+                        : _overlay(s, tabletop: fold != null),
+                  ),
                 ),
               ),
             ],
@@ -528,7 +570,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     ),
   );
 
-  Widget _overlay(PlayerSnapshot s) {
+  Widget _overlay(PlayerSnapshot s, {bool tabletop = false}) {
     final live = _request.isLive;
     final now = live
         ? _library.nowPlaying(_request.item.sourceId, _request.item)
@@ -537,22 +579,26 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final position = _dragging ?? s.position.inMilliseconds.toDouble();
     final next = _neighbour(1);
     return GestureDetector(
-      onTap: _toggle,
+      onTap: tabletop ? null : _toggle,
       child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color(0xCC000000),
-              Color(0x33000000),
-              Color(0x33000000),
-              Color(0xDD000000),
-            ],
-            stops: [0, 0.3, 0.6, 1],
-          ),
+        decoration: BoxDecoration(
+          color: tabletop ? Palette.ink : null,
+          gradient: tabletop
+              ? null
+              : const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xCC000000),
+                    Color(0x33000000),
+                    Color(0x33000000),
+                    Color(0xDD000000),
+                  ],
+                  stops: [0, 0.3, 0.6, 1],
+                ),
         ),
         child: SafeArea(
+          top: !tabletop,
           child: Column(
             children: [
               Row(
@@ -595,6 +641,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         : context.tr('Fill the screen', 'Remplir l’écran'),
                     onPressed: () {
                       setState(() => _fill = !_fill);
+                      if (_wide == true) return;
                       ref
                           .read(settingsProvider.notifier)
                           .update((v) => v.copyWith(fillScreen: _fill));

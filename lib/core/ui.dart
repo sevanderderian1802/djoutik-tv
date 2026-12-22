@@ -175,6 +175,25 @@ ThemeData buildTheme() {
         ),
       ),
     ),
+    navigationRailTheme: const NavigationRailThemeData(
+      backgroundColor: Color(0xFF0B0B0B),
+      minWidth: 84,
+      useIndicator: false,
+      selectedIconTheme: IconThemeData(size: 26, color: Palette.text),
+      unselectedIconTheme: IconThemeData(size: 26, color: Color(0xFF999999)),
+      selectedLabelTextStyle: TextStyle(
+        fontFamily: 'HankenGrotesk',
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        color: Palette.text,
+      ),
+      unselectedLabelTextStyle: TextStyle(
+        fontFamily: 'HankenGrotesk',
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        color: Color(0xFF999999),
+      ),
+    ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: Palette.accent,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/adaptive.dart';
 import '../core/brand.dart';
 import '../core/state.dart';
 import '../core/suggestions.dart';
@@ -350,13 +351,45 @@ class _Hero extends ConsumerWidget {
     final listed = library.inMyList(profile.id, item);
     final poster = tmdbImage(details?.title.poster, 'w780') ?? item.image;
     final logo = tmdbImage(details?.logo, 'w500');
+    final wide = context.wide;
     final title = Text(
       details?.title.title ?? item.cleanTitle,
-      textAlign: TextAlign.center,
+      textAlign: wide ? TextAlign.start : TextAlign.center,
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.headlineMedium,
     );
+    if (wide) {
+      final data =
+          ref.watch(metadataProvider(item.key)).value ?? library.metadata(item);
+      return _WideHero(
+        item: item,
+        image: tmdbImage(details?.title.backdrop, 'w1280') ?? data?.backdrop,
+        poster: poster,
+        title: logo == null
+            ? title
+            : SizedBox(
+                height: 96,
+                child: NetImage(
+                  logo,
+                  fit: BoxFit.contain,
+                  alignment: Alignment.bottomLeft,
+                  fallback: title,
+                ),
+              ),
+        facts: [
+          if (item.year != null) '${item.year}',
+          if (data?.minutes case final minutes?) formatMinutes(minutes),
+          ...context.genres(data, details).take(3),
+        ],
+        plot: details?.title.overview ?? data?.plot,
+        listed: listed,
+        onList: () {
+          library.setMyList(profile.id, item, !listed);
+          ref.read(revisionProvider.notifier).bump();
+        },
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: GestureDetector(
@@ -458,6 +491,162 @@ class _Hero extends ConsumerWidget {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WideHero extends ConsumerWidget {
+  const _WideHero({
+    required this.item,
+    required this.image,
+    required this.poster,
+    required this.title,
+    required this.facts,
+    required this.plot,
+    required this.listed,
+    required this.onList,
+  });
+
+  final CatalogItem item;
+  final String? image;
+  final String? poster;
+  final Widget title;
+  final List<String> facts;
+  final String? plot;
+  final bool listed;
+  final VoidCallback onList;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final percent = ref.watch(insightProvider(item.key)).value?.percent;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: GestureDetector(
+        onTap: () => openDetails(context, item),
+        child: Container(
+          height: (MediaQuery.sizeOf(context).height * 0.5).clamp(340, 460),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: Palette.panel,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          foregroundDecoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: const Color(0x40FFFFFF)),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (image != null)
+                NetImage(
+                  image,
+                  cacheWidth: 1280,
+                  alignment: Alignment.topCenter,
+                  fallback: const ColoredBox(color: Palette.panel),
+                )
+              else
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: NetImage(
+                      poster,
+                      cacheWidth: 780,
+                      fallback: const ColoredBox(color: Palette.panel),
+                    ),
+                  ),
+                ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xD9000000), Color(0x00000000)],
+                    stops: [0, 0.85],
+                  ),
+                ),
+              ),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x00000000), Color(0xD9000000)],
+                    stops: [0.35, 1],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        KindLabel(item.kind),
+                        const SizedBox(height: 8),
+                        title,
+                        const SizedBox(height: 10),
+                        Text.rich(
+                          TextSpan(
+                            children: [
+                              if (percent != null && percent >= 50)
+                                TextSpan(
+                                  text: '${context.matchLabel(percent)}   ',
+                                  style: const TextStyle(
+                                    color: Palette.match,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              TextSpan(text: facts.join('  •  ')),
+                            ],
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14),
+                        ),
+                        if (plot != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            plot!,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Palette.soft,
+                              fontSize: 14,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            FilledButton.icon(
+                              style: lightButton,
+                              onPressed: () => playItem(context, ref, item),
+                              icon: const Icon(Icons.play_arrow_rounded),
+                              label: Text(context.tr('Play', 'Lecture')),
+                            ),
+                            const SizedBox(width: 10),
+                            FilledButton.icon(
+                              style: greyButton,
+                              onPressed: onList,
+                              icon: Icon(listed ? Icons.check : Icons.add),
+                              label: Text(context.tr('My List', 'Ma liste')),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

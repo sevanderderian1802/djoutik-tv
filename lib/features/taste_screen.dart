@@ -106,6 +106,7 @@ class _TasteScreenState extends ConsumerState<TasteScreen> {
       child: Scaffold(
         appBar: AppBar(title: Text(context.tr('Your tastes', 'Vos goûts'))),
         body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),

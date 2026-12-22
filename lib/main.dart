@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'core/adaptive.dart';
 import 'core/brand.dart';
 import 'core/platform.dart';
 import 'core/state.dart';
@@ -101,6 +102,7 @@ class Shell extends ConsumerStatefulWidget {
 class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   int _tab = 0;
   final _visited = {0};
+  final _content = GlobalKey();
   bool _offline = false;
   StreamSubscription<List<ConnectivityResult>>? _connectivity;
 
@@ -152,85 +154,122 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     _visited.add(tab);
   });
 
+  Widget _frame(BuildContext context, Widget content) {
+    final tabs = [
+      (Icons.home_outlined, Icons.home, context.tr('Home', 'Accueil')),
+      (Icons.search, Icons.search, context.tr('Search', 'Recherche')),
+      (Icons.live_tv_outlined, Icons.live_tv, context.tr('Live', 'Direct')),
+      (
+        Icons.download_outlined,
+        Icons.download,
+        context.tr('Downloads', 'Téléchargés'),
+      ),
+      (
+        Icons.settings_outlined,
+        Icons.settings,
+        context.tr('Settings', 'Réglages'),
+      ),
+    ];
+    if (context.wide) {
+      return Scaffold(
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: _tab,
+              onDestinationSelected: _go,
+              labelType: NavigationRailLabelType.all,
+              groupAlignment: 0,
+              destinations: [
+                for (final (icon, selected, label) in tabs)
+                  NavigationRailDestination(
+                    icon: Icon(icon),
+                    selectedIcon: Icon(selected),
+                    label: Text(label),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                  ),
+              ],
+            ),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeLeft: true,
+                child: content,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      body: content,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: _go,
+        destinations: [
+          for (final (icon, selected, label) in tabs)
+            NavigationDestination(
+              icon: Icon(icon),
+              selectedIcon: Icon(selected),
+              label: label,
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: _tab == 0,
     onPopInvokedWithResult: (popped, _) {
       if (!popped) _go(0);
     },
-    child: Scaffold(
-      body: Column(
-        children: [
-          if (_offline)
-            Material(
-              color: Palette.raised,
-              child: SafeArea(
-                bottom: false,
-                child: ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.wifi_off),
-                  title: Text(
-                    context.tr(
-                      'You are offline. Downloads still work.',
-                      'Hors ligne. Les téléchargements restent disponibles.',
+    child: _frame(
+      context,
+      KeyedSubtree(
+        key: _content,
+        child: Column(
+          children: [
+            if (_offline)
+              Material(
+                color: Palette.raised,
+                child: SafeArea(
+                  bottom: false,
+                  child: ListTile(
+                    dense: true,
+                    leading: const Icon(Icons.wifi_off),
+                    title: Text(
+                      context.tr(
+                        'You are offline. Downloads still work.',
+                        'Hors ligne. Les téléchargements restent disponibles.',
+                      ),
                     ),
+                    onTap: () => _go(3),
                   ),
-                  onTap: () => _go(3),
+                ),
+              ),
+            Expanded(
+              child: MediaQuery.removePadding(
+                context: context,
+                removeTop: _offline,
+                child: IndexedStack(
+                  index: _tab,
+                  children: [
+                    for (final (i, screen) in [
+                      HomeScreen(onOpenLive: () => _go(2)),
+                      const SearchScreen(),
+                      const LiveScreen(),
+                      const DownloadsScreen(),
+                      const SettingsScreen(),
+                    ].indexed)
+                      _visited.contains(i)
+                          ? TickerMode(enabled: i == _tab, child: screen)
+                          : const SizedBox.shrink(),
+                  ],
                 ),
               ),
             ),
-          Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: _offline,
-              child: IndexedStack(
-                index: _tab,
-                children: [
-                  for (final (i, screen) in [
-                    HomeScreen(onOpenLive: () => _go(2)),
-                    const SearchScreen(),
-                    const LiveScreen(),
-                    const DownloadsScreen(),
-                    const SettingsScreen(),
-                  ].indexed)
-                    _visited.contains(i)
-                        ? TickerMode(enabled: i == _tab, child: screen)
-                        : const SizedBox.shrink(),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _go,
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home),
-            label: context.tr('Home', 'Accueil'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.search),
-            label: context.tr('Search', 'Recherche'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.live_tv_outlined),
-            selectedIcon: const Icon(Icons.live_tv),
-            label: context.tr('Live', 'Direct'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.download_outlined),
-            selectedIcon: const Icon(Icons.download),
-            label: context.tr('Downloads', 'Téléchargés'),
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.settings_outlined),
-            selectedIcon: const Icon(Icons.settings),
-            label: context.tr('Settings', 'Réglages'),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

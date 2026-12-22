@@ -27,9 +27,10 @@ class CastMember {
 }
 
 class CastRow extends ConsumerWidget {
-  const CastRow(this.cast, {super.key});
+  const CastRow(this.cast, {this.wrap = false, super.key});
 
   final List<CastMember> cast;
+  final bool wrap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -40,27 +41,38 @@ class CastRow extends ConsumerWidget {
     final photos = missing.isEmpty
         ? const <String, String>{}
         : ref.watch(photosProvider(missing.join('|'))).value ?? const {};
+    Widget tile(CastMember c) => PersonTile(
+      CastMember(
+        c.name,
+        role: c.role,
+        photo: c.photo ?? photos[c.name],
+        tmdbId: c.tmdbId,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionTitle(context.tr('Cast', 'Distribution')),
-        SizedBox(
-          height: 144,
-          child: ListView.separated(
+        if (wrap)
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            scrollDirection: Axis.horizontal,
-            itemCount: cast.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (context, i) => PersonTile(
-              CastMember(
-                cast[i].name,
-                role: cast[i].role,
-                photo: cast[i].photo ?? photos[cast[i].name],
-                tmdbId: cast[i].tmdbId,
-              ),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              children: [for (final c in cast.take(6)) tile(c)],
+            ),
+          )
+        else
+          SizedBox(
+            height: 144,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: Axis.horizontal,
+              itemCount: cast.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (context, i) => tile(cast[i]),
             ),
           ),
-        ),
       ],
     );
   }
