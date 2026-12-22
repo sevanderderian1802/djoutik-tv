@@ -111,6 +111,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
       }
     };
     unawaited(PlatformBridge.setPlaying(true));
+    Playback.active = true;
     _save = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
     unawaited(_open());
     _scheduleHide();
@@ -379,6 +380,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     }
     PlatformBridge.onPictureInPicture = null;
     unawaited(PlatformBridge.setPlaying(false));
+    Playback.active = false;
     _engine.state.removeListener(_onState);
     unawaited(_engine.dispose());
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

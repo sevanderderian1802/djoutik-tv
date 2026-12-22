@@ -14,6 +14,7 @@ import '../data/net/http_gateway.dart';
 import '../domain/models.dart';
 import 'details_screen.dart';
 import 'player_screen.dart';
+import 'rating.dart';
 
 void openDetails(BuildContext context, CatalogItem item) => Navigator.of(
   context,
@@ -64,6 +65,7 @@ Future<List<Episode>> loadEpisodes(
   }
   try {
     final details = await ref.read(xtreamProvider)!.series(series.id);
+    library.saveMetadata([(series, details.metadata)]);
     if (details.episodes.isNotEmpty) {
       library
         ..saveEpisodes(series, details.episodes)
@@ -457,6 +459,14 @@ void showItemSheet(
               Navigator.pop(sheet);
             },
           ),
+          if (item.kind != MediaKind.channel)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: RatingChoices(
+                item: item,
+                onRated: () => Navigator.pop(sheet),
+              ),
+            ),
           ListTile(
             leading: const Icon(Icons.info_outline),
             title: Text(context.tr('Details', 'Détails')),

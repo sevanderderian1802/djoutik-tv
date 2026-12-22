@@ -147,11 +147,20 @@ Future<ImportCounts> _inIsolate(_Job job) => Isolate.run(() {
       case _XtreamJob():
         final items = <CatalogItem>[];
         final categories = <Category>[];
+        final metadata = <String, TitleMetadata>{};
         job.raw.forEach((kind, value) {
           categories.addAll(parseCategories(kind, decodeJson(value.$1)));
-          items.addAll(parseItems(job.source.id, kind, decodeJson(value.$2)));
+          final json = decodeJson(value.$2);
+          items.addAll(parseItems(job.source.id, kind, json));
+          metadata.addAll(parseListMetadata(kind, json));
         });
-        return storeCatalog(db, job.source.id, items, categories);
+        return storeCatalog(
+          db,
+          job.source.id,
+          items,
+          categories,
+          metadata: metadata,
+        );
     }
   } finally {
     db.close();
@@ -164,6 +173,7 @@ ImportCounts storeCatalog(
   List<CatalogItem> items,
   List<Category> categories, {
   Map<String, List<Episode>> episodes = const {},
+  Map<String, TitleMetadata> metadata = const {},
   String? epgUrl,
 }) {
   if (items.isEmpty) throw const SourceException(SourceFailure.empty);
@@ -257,6 +267,12 @@ ImportCounts storeCatalog(
       );
     }
 
+    storeMetadata(db, [
+      for (final e in items)
+        if (metadata['${e.kind.index}:${e.id}'] case final data?)
+          (sourceId, e.kind.index, e.groupId, data),
+    ]);
+
     if (episodes.isNotEmpty) {
       db.execute('DELETE FROM episodes WHERE source_id = ?', [sourceId]);
       final byId = {
@@ -348,6 +364,45 @@ void storeEpisodes(
       e.title,
       normalizeText(e.title),
       jsonEncode(e.toJson()),
+    ]);
+  }
+  statement.close();
+}
+
+void storeMetadata(
+  Database db,
+  List<(String source, int kind, String group, TitleMetadata data)> rows,
+) {
+  if (rows.isEmpty) return;
+  final stored = DateTime.now().millisecondsSinceEpoch;
+  final statement = db.prepare(
+    'INSERT INTO metadata VALUES(?,?,?,?,?,?,?,?,?,?,?,?) '
+    'ON CONFLICT(source_id, kind, group_id) DO UPDATE SET '
+    'genres = coalesce(excluded.genres, genres), '
+    'people = coalesce(excluded.people, people), '
+    'directors = coalesce(excluded.directors, directors), '
+    'plot = coalesce(excluded.plot, plot), '
+    'trailer = coalesce(excluded.trailer, trailer), '
+    'backdrop = coalesce(excluded.backdrop, backdrop), '
+    'minutes = coalesce(excluded.minutes, minutes), '
+    'complete = max(excluded.complete, complete), stored = excluded.stored',
+  );
+  String? list(List<String> values) =>
+      values.isEmpty ? null : '|${values.join('|')}|';
+  for (final (source, kind, group, m) in rows) {
+    statement.execute([
+      source,
+      kind,
+      group,
+      m.genres,
+      list(m.cast),
+      list(m.directors),
+      m.plot,
+      m.trailer,
+      m.backdrop,
+      m.minutes,
+      m.complete ? 1 : 0,
+      stored,
     ]);
   }
   statement.close();

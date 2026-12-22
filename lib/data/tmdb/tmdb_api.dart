@@ -82,7 +82,7 @@ class TmdbDetails {
     this.runtime,
     this.rating,
     this.tagline,
-    this.trailer,
+    this.trailers = const [],
     this.logo,
     this.director,
   });
@@ -94,7 +94,7 @@ class TmdbDetails {
   final int? runtime;
   final double? rating;
   final String? tagline;
-  final Uri? trailer;
+  final List<({String key, String title})> trailers;
   final String? logo;
   final String? director;
 }
@@ -302,9 +302,11 @@ class TmdbApi {
     final videos = readMaps(readMap(json['videos'])['results'])
         .where((v) => v['site'] == 'YouTube' && readString(v['key']) != null)
         .toList();
-    final trailer =
-        videos.where((v) => v['type'] == 'Trailer').firstOrNull ??
-        videos.firstOrNull;
+    videos.sort(
+      (a, b) => (b['type'] == 'Trailer' ? 1 : 0).compareTo(
+        a['type'] == 'Trailer' ? 1 : 0,
+      ),
+    );
     final logos = readMaps(readMap(json['images'])['logos'])
         .where((l) => !(readString(l['file_path']) ?? '.svg').endsWith('.svg'))
         .toList();
@@ -334,11 +336,10 @@ class TmdbApi {
           (runtimes is List ? readInt(runtimes.firstOrNull) : null),
       rating: readDouble(json['vote_average']),
       tagline: readString(json['tagline']),
-      trailer: trailer == null
-          ? null
-          : Uri.https('www.youtube.com', '/watch', {
-              'v': trailer['key'] as String,
-            }),
+      trailers: [
+        for (final v in videos.take(4))
+          (key: v['key'] as String, title: readString(v['name']) ?? ''),
+      ],
       logo:
           readString(
             logos

@@ -268,3 +268,34 @@ class Profile {
   final String name;
   final int color;
 }
+
+class TitleMetadata {
+  const TitleMetadata({
+    this.genres,
+    this.cast = const [],
+    this.directors = const [],
+    this.plot,
+    this.trailer,
+    this.backdrop,
+    this.minutes,
+    this.complete = false,
+  });
+
+  final String? genres;
+  final List<String> cast;
+  final List<String> directors;
+  final String? plot;
+  final String? trailer;
+  final String? backdrop;
+  final int? minutes;
+  final bool complete;
+
+  bool get isEmpty =>
+      genres == null &&
+      cast.isEmpty &&
+      directors.isEmpty &&
+      plot == null &&
+      trailer == null &&
+      backdrop == null &&
+      minutes == null;
+}

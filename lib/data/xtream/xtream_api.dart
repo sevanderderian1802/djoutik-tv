@@ -23,39 +23,10 @@ class AccountInfo {
 }
 
 class SeriesDetails {
-  const SeriesDetails({
-    required this.episodes,
-    this.plot,
-    this.cast,
-    this.genre,
-    this.backdrop,
-    this.tmdbId,
-  });
+  const SeriesDetails({required this.episodes, required this.metadata});
 
   final List<Episode> episodes;
-  final String? plot;
-  final String? cast;
-  final String? genre;
-  final String? backdrop;
-  final int? tmdbId;
-}
-
-class MovieDetails {
-  const MovieDetails({
-    this.plot,
-    this.cast,
-    this.genre,
-    this.backdrop,
-    this.tmdbId,
-    this.durationSecs,
-  });
-
-  final String? plot;
-  final String? cast;
-  final String? genre;
-  final String? backdrop;
-  final int? tmdbId;
-  final int? durationSecs;
+  final TitleMetadata metadata;
 }
 
 Object? decodeJson(Uint8List bytes) {
@@ -130,7 +101,7 @@ class XtreamApi {
     decodeJson(await http.bytes(_api('get_series_info', {'series_id': id}))),
   );
 
-  Future<MovieDetails> movie(String id) async => parseMovieDetails(
+  Future<TitleMetadata> movie(String id) async => parseMovieMetadata(
     decodeJson(await http.bytes(_api('get_vod_info', {'vod_id': id}))),
   );
 
@@ -306,27 +277,55 @@ SeriesDetails parseSeriesDetails(Object? json) {
         ? a.season.compareTo(b.season)
         : a.number.compareTo(b.number),
   );
-  return SeriesDetails(
-    episodes: episodes,
-    plot: readString(info['plot']),
-    cast: readString(info['cast']),
-    genre: readString(info['genre']),
-    backdrop: readImage(info['backdrop_path']),
-    tmdbId: readInt(info['tmdb_id']) ?? readInt(info['tmdb']),
+  return SeriesDetails(episodes: episodes, metadata: parseMetadata(info));
+}
+
+TitleMetadata parseMovieMetadata(Object? json) =>
+    parseMetadata(readMap(readMap(json)['info']));
+
+Map<String, TitleMetadata> parseListMetadata(MediaKind kind, Object? json) {
+  if (kind == MediaKind.channel) return const {};
+  final series = kind == MediaKind.series;
+  final out = <String, TitleMetadata>{};
+  for (final m in readMaps(json)) {
+    final id = readString(series ? m['series_id'] : m['stream_id']);
+    if (id == null) continue;
+    final data = parseMetadata(m, complete: series);
+    if (!data.isEmpty) out['${kind.index}:$id'] = data;
+  }
+  return out;
+}
+
+TitleMetadata parseMetadata(Map<String, dynamic> m, {bool complete = true}) {
+  final seconds = readInt(m['duration_secs']);
+  return TitleMetadata(
+    genres: readString(m['genre']),
+    cast: _names(readString(m['cast']) ?? readString(m['actors']), 12),
+    directors: _names(readString(m['director']), 3),
+    plot: readString(m['plot']) ?? readString(m['description']),
+    trailer:
+        youtubeKey(readString(m['youtube_trailer'])) ??
+        youtubeKey(readString(m['trailer'])),
+    backdrop: readImage(m['backdrop_path']),
+    minutes: seconds == null || seconds < 60 ? null : seconds ~/ 60,
+    complete: complete,
   );
 }
 
-MovieDetails parseMovieDetails(Object? json) {
-  final info = readMap(readMap(json)['info']);
-  return MovieDetails(
-    plot: readString(info['plot']) ?? readString(info['description']),
-    cast: readString(info['cast']) ?? readString(info['actors']),
-    genre: readString(info['genre']),
-    backdrop: readImage(info['backdrop_path']),
-    tmdbId: readInt(info['tmdb_id']) ?? readInt(info['tmdb']),
-    durationSecs: readInt(info['duration_secs']),
-  );
-}
+List<String> _names(String? raw, int limit) => raw == null
+    ? const []
+    : {
+        for (final part in raw.split(RegExp('[,;|/]')))
+          if (RegExp(r'\p{L}{2}', unicode: true).hasMatch(part) &&
+              part.trim().length <= 60)
+            part.trim(),
+      }.take(limit).toList();
+
+String? youtubeKey(String? raw) => raw == null
+    ? null
+    : RegExp(
+        r'(?:^|v=|youtu\.be/|embed/|shorts/)([\w-]{11})(?:$|[?&#/])',
+      ).firstMatch(raw)?[1];
 
 String _decodeBase64(Object? v) {
   final s = readString(v);

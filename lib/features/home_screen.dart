@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/brand.dart';
 import '../core/state.dart';
+import '../core/suggestions.dart';
 import '../core/ui.dart';
 import '../data/library.dart';
 import '../data/net/http_gateway.dart';
@@ -11,6 +12,7 @@ import '../domain/models.dart';
 import 'actions.dart';
 import 'browse.dart';
 import 'profiles_screen.dart';
+import 'taste_screen.dart';
 
 typedef RowKey = ({MediaKind kind, int? genre});
 
@@ -32,31 +34,6 @@ final discoveryProvider = FutureProvider.family<List<CatalogItem>, RowKey>((
   }
 });
 
-final _becauseProvider =
-    FutureProvider<({String title, List<CatalogItem> items})?>((ref) async {
-      ref
-        ..watch(catalogRevisionProvider)
-        ..watch(revisionProvider);
-      final tmdb = ref.watch(tmdbProvider);
-      final source = ref.watch(sourceProvider);
-      final profile = ref.watch(profileProvider);
-      if (!tmdb.enabled || source == null || profile == null) return null;
-      final library = ref.watch(libraryProvider);
-      final recent = [
-        ...library.watchAgain(source.id, profile.id),
-        ...library.continueWatching(source.id, profile.id),
-      ].take(3);
-      for (final entry in recent) {
-        final details = await ref.watch(artworkProvider(entry.item.key).future);
-        if (details == null) continue;
-        final items = tmdb.inPlaylist(source.id, details.similar);
-        if (items.length >= 3) {
-          return (title: entry.item.cleanTitle, items: items);
-        }
-      }
-      return null;
-    });
-
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({required this.onOpenLive, super.key});
 
@@ -68,6 +45,18 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   MediaKind? _kind;
+
+  Widget Function()? _personal(HomeRows? home, int index) {
+    if (home == null || index >= home.rows.length) return null;
+    final row = home.rows[index];
+    final items = [
+      for (final i in row.items)
+        if (_kind == null || i.kind == _kind) i,
+    ];
+    return items.length < 4
+        ? null
+        : () => PosterRow(title: row.title(context), items: items);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +101,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           limit: 30,
         ),
     };
+    final forYou = ref.watch(homeSuggestionsProvider).value;
+    final picks = forYou?.picks[_kind] ?? const <Suggested>[];
     final candidates = [
+      for (final p in picks.take(6))
+        if (p.item.image != null) p.item,
       for (final k in kinds) ...trending[k]!.take(4),
       for (final k in kinds)
         ...recent[k]!.where((i) => i.image != null).take(2),
@@ -121,7 +114,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? null
         : candidates[DateTime.now().day % candidates.length.clamp(1, 6)];
     final hasTmdb = ref.watch(tmdbProvider).enabled;
-    final because = _kind == null ? ref.watch(_becauseProvider).value : null;
 
     void seeAll(String title, List<CatalogItem> items) =>
         Navigator.of(context, rootNavigator: true).push(
@@ -149,6 +141,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           title: context.tr('Continue watching', 'Reprendre la lecture'),
           entries: resume,
         ),
+      if (picks.isNotEmpty)
+        () {
+          final title = context.tr(
+            'Top Picks for ${profile.name}',
+            'Sélection pour ${profile.name}',
+          );
+          final items = [for (final p in picks) p.item];
+          return PosterRow(
+            title: title,
+            items: items,
+            onMore: () => seeAll(title, items),
+          );
+        },
+      if (forYou != null &&
+          forYou.signals < 3 &&
+          recent.values.any((r) => r.isNotEmpty))
+        () => const TasteInvite(),
+      ?_personal(forYou, 0),
       if (favorites.isNotEmpty)
         () => LiveNowRow(channels: favorites, onMore: widget.onOpenLive),
       if (list.isNotEmpty)
@@ -192,14 +202,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             items: recent[k]!,
             onMore: () => browse(k, sort: TitleSort.recent),
           ),
-      if (because != null)
-        () => PosterRow(
-          title: context.tr(
-            'Because you watched ${because.title}',
-            'Parce que vous avez regardé ${because.title}',
-          ),
-          items: because.items,
-        ),
+      for (var i = 1; i < (forYou?.rows.length ?? 0); i++)
+        ?_personal(forYou, i),
       if (hasTmdb)
         for (final k in kinds)
           for (final e

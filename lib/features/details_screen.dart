@@ -2,29 +2,20 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../core/brand.dart';
 import '../core/state.dart';
+import '../core/suggestions.dart';
 import '../core/ui.dart';
 import '../data/downloads/download_manager.dart';
 import '../data/net/http_gateway.dart';
 import '../data/tmdb/tmdb_api.dart';
-import '../data/xtream/xtream_api.dart';
 import '../domain/models.dart';
 import 'actions.dart';
-import 'browse.dart';
-
-final _providerMovieProvider = FutureProvider.autoDispose
-    .family<MovieDetails?, String>((ref, id) async {
-      final api = ref.watch(xtreamProvider);
-      if (api == null || api.source.type != SourceType.xtream) return null;
-      try {
-        return await api.movie(id);
-      } on SourceException {
-        return null;
-      }
-    });
+import 'people.dart';
+import 'rating.dart';
+import 'similar.dart';
+import 'trailers.dart';
 
 class DetailsScreen extends ConsumerStatefulWidget {
   const DetailsScreen({required this.item, super.key});
@@ -40,6 +31,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
   List<Episode>? _episodes;
   SourceException? _error;
   int? _season;
+  int _tab = 0;
   final _stills = <int, Map<int, TmdbEpisode>>{};
 
   CatalogItem get item => widget.item;
@@ -48,6 +40,9 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
   void initState() {
     super.initState();
     if (item.kind == MediaKind.series) unawaited(_loadEpisodes());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(collectorProvider.notifier).focus(item);
+    });
   }
 
   Future<void> _loadEpisodes() async {
@@ -96,9 +91,10 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
     final profile = ref.watch(profileProvider)!;
     final artwork = ref.watch(artworkProvider(item.key));
     final tmdb = artwork.value;
-    final fallback = item.kind == MediaKind.movie
-        ? ref.watch(_providerMovieProvider(_version.id)).value
-        : null;
+    final data =
+        ref.watch(metadataProvider(item.key)).value ?? library.metadata(item);
+    final insight = ref.watch(insightProvider(item.key)).value;
+    final rating = library.feedback(profile.id, item);
     final listed = library.inMyList(profile.id, item);
     final progress = _progress();
     final next = item.kind == MediaKind.series && _episodes != null
@@ -107,15 +103,25 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
     final resume = item.kind == MediaKind.movie
         ? progress.where((p) => !p.finished).firstOrNull
         : next?.progress;
-    final backdrop =
-        tmdbImage(tmdb?.title.backdrop, 'w1280') ?? fallback?.backdrop;
-    final overview = tmdb?.title.overview ?? fallback?.plot;
-    final similar = tmdb == null
-        ? const <CatalogItem>[]
-        : ref.read(tmdbProvider).inPlaylist(item.sourceId, tmdb.similar);
-    final runtime =
-        tmdb?.runtime ??
-        (fallback?.durationSecs == null ? null : fallback!.durationSecs! ~/ 60);
+    final backdrop = tmdbImage(tmdb?.title.backdrop, 'w1280') ?? data?.backdrop;
+    final overview = tmdb?.title.overview ?? data?.plot;
+    final runtime = tmdb?.runtime ?? data?.minutes;
+    final genres = context.genres(data, tmdb);
+    final directors = tmdb?.director == null
+        ? data?.directors ?? const <String>[]
+        : [tmdb!.director!];
+    final cast = tmdb != null && tmdb.cast.isNotEmpty
+        ? [for (final p in tmdb.cast) CastMember.tmdb(p)]
+        : [for (final n in data?.cast ?? const <String>[]) CastMember(n)];
+    final trailers = <String, ({String key, String title})>{
+      for (final t in tmdb?.trailers ?? const <({String key, String title})>[])
+        t.key: t,
+    };
+    if (data?.trailer case final key?) {
+      trailers.putIfAbsent(key, () => (key: key, title: ''));
+    }
+    final seasons = {for (final e in _episodes ?? const <Episode>[]) e.season};
+    final why = context.reason(insight?.reason);
     final versions = item.versionCount > 1
         ? library.versions(item.sourceId, item.kind, item.groupId)
         : const <CatalogItem>[];
@@ -224,9 +230,9 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if ((tmdb?.rating ?? 0) > 0)
+                    if (insight?.percent case final percent? when percent >= 50)
                       Text(
-                        '★ ${tmdb!.rating!.toStringAsFixed(1)}',
+                        context.matchLabel(percent),
                         style: const TextStyle(
                           color: Palette.match,
                           fontWeight: FontWeight.w700,
@@ -242,10 +248,28 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                         formatMinutes(runtime),
                         style: const TextStyle(color: Palette.muted),
                       ),
+                    if (seasons.isNotEmpty)
+                      Text(
+                        context.tr(
+                          '${seasons.length} season${seasons.length > 1 ? 's' : ''}',
+                          '${seasons.length} saison${seasons.length > 1 ? 's' : ''}',
+                        ),
+                        style: const TextStyle(color: Palette.muted),
+                      ),
+                    if ((tmdb?.rating ?? item.rating ?? 0) > 0)
+                      Text(
+                        '★ ${(tmdb?.rating ?? item.rating!).toStringAsFixed(1)}',
+                        style: const TextStyle(color: Palette.muted),
+                      ),
                     if (_version.language != null) Badge2(_version.language!),
                     for (final t in _version.tags) Badge2(t),
                   ],
                 ),
+                if (why != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(why, style: const TextStyle(fontSize: 14)),
+                  ),
                 const SizedBox(height: 16),
                 if (resume != null) ...[
                   LinearProgressIndicator(value: resume.fraction),
@@ -280,6 +304,15 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                         ref.read(revisionProvider.notifier).bump();
                       },
                     ),
+                    _Shortcut(
+                      icon: rating == null
+                          ? Icons.thumb_up_outlined
+                          : ratingLook(context, rating).on,
+                      label: rating == null
+                          ? context.tr('Rate', 'Évaluer')
+                          : context.tr('Rated', 'Évalué'),
+                      onTap: () => showRatingSheet(context, item),
+                    ),
                     if (item.kind == MediaKind.movie)
                       _DownloadShortcut(item: item),
                     if (item.kind == MediaKind.movie && resume != null)
@@ -288,15 +321,6 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                         label: context.tr('From start', 'Depuis le début'),
                         onTap: () =>
                             playItem(context, ref, item, fromStart: true),
-                      ),
-                    if (tmdb?.trailer != null)
-                      _Shortcut(
-                        icon: Icons.smart_display_outlined,
-                        label: context.tr('Trailer', 'Bande-annonce'),
-                        onTap: () => launchUrl(
-                          tmdb!.trailer!,
-                          mode: LaunchMode.externalApplication,
-                        ),
                       ),
                     if (versions.length > 1)
                       _Shortcut(
@@ -313,49 +337,53 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                   const SizedBox(height: 14),
                   _Expandable(overview),
                 ],
-                if (tmdb != null && tmdb.genres.isNotEmpty ||
-                    fallback?.genre != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      tmdb?.genres.join('  •  ') ?? fallback!.genre!,
-                      style: const TextStyle(color: Palette.muted),
-                    ),
+                if (genres.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  _Fact(context.tr('Genres', 'Genres'), genres.join(', ')),
+                ],
+                if (directors.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  _Fact(
+                    item.kind == MediaKind.series
+                        ? context.tr('Created by', 'Création')
+                        : context.tr('Director', 'Réalisation'),
+                    directors.join(', '),
                   ),
-                if (tmdb?.director != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      context.tr(
-                        'Directed by ${tmdb!.director}',
-                        'Réalisé par ${tmdb.director}',
-                      ),
-                      style: const TextStyle(color: Palette.muted),
-                    ),
-                  ),
-                if (tmdb == null && fallback?.cast != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      fallback!.cast!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Palette.muted),
-                    ),
-                  ),
+                ],
               ],
             ),
           ),
-          if (item.kind == MediaKind.series) ..._episodeSlivers(progress),
-          if (tmdb != null && tmdb.cast.isNotEmpty)
-            SliverToBoxAdapter(child: _CastRow(tmdb.cast)),
-          if (similar.isNotEmpty)
+          if (cast.isNotEmpty) SliverToBoxAdapter(child: CastRow(cast)),
+          if (trailers.isNotEmpty)
             SliverToBoxAdapter(
-              child: PosterRow(
-                title: context.tr('More like this', 'Titres similaires'),
-                items: similar,
+              child: TrailerRow(
+                trailers: trailers.values.toList(),
+                name: tmdb?.title.title ?? item.cleanTitle,
+                backdrop: backdrop,
               ),
             ),
+          SliverToBoxAdapter(
+            child: _Tabs(
+              labels: [
+                if (item.kind == MediaKind.series)
+                  context.tr('Episodes', 'Épisodes'),
+                context.tr('More Like This', 'Titres similaires'),
+              ],
+              selected: _tab,
+              onSelected: (i) => setState(() => _tab = i),
+            ),
+          ),
+          if (item.kind == MediaKind.series && _tab == 0)
+            ..._episodeSlivers(progress)
+          else if (insight == null)
+            const SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            )
+          else
+            SimilarGrid(insight.similar),
           const SliverToBoxAdapter(child: SizedBox(height: 40)),
         ],
       ),
@@ -951,113 +979,80 @@ class _EpisodeTile extends ConsumerWidget {
   }
 }
 
-class _CastRow extends StatelessWidget {
-  const _CastRow(this.cast);
+class _Fact extends StatelessWidget {
+  const _Fact(this.label, this.value);
 
-  final List<TmdbPerson> cast;
+  final String label;
+  final String value;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SectionTitle(context.tr('Cast', 'Distribution')),
-      SizedBox(
-        height: 148,
-        child: ListView.separated(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          scrollDirection: Axis.horizontal,
-          itemCount: cast.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 12),
-          itemBuilder: (context, i) => PersonTile(cast[i]),
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      children: [
+        TextSpan(
+          text: context.tr('$label: ', '$label : '),
+          style: const TextStyle(color: Color(0xFF8C8C8C)),
         ),
-      ),
-    ],
+        TextSpan(text: value),
+      ],
+    ),
+    style: const TextStyle(fontSize: 14, height: 1.4),
   );
 }
 
-class PersonTile extends StatelessWidget {
-  const PersonTile(this.person, {super.key});
+class _Tabs extends StatelessWidget {
+  const _Tabs({
+    required this.labels,
+    required this.selected,
+    required this.onSelected,
+  });
 
-  final TmdbPerson person;
+  final List<String> labels;
+  final int selected;
+  final ValueChanged<int> onSelected;
 
   @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: () => Navigator.of(context, rootNavigator: true).push(
-      MaterialPageRoute<void>(builder: (_) => PersonScreen(person: person)),
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 24, bottom: 4),
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    decoration: const BoxDecoration(
+      border: Border(top: BorderSide(color: Palette.line)),
     ),
-    child: SizedBox(
-      width: 84,
-      child: Column(
-        children: [
-          ClipOval(
-            child: SizedBox.square(
-              dimension: 76,
-              child: NetImage(
-                tmdbImage(person.photo, 'w185'),
-                cacheWidth: 185,
-                fallback: const ColoredBox(
-                  color: Palette.raised,
-                  child: Icon(Icons.person, color: Palette.muted),
+    child: Row(
+      children: [
+        for (final (i, label) in labels.indexed)
+          Padding(
+            padding: const EdgeInsets.only(right: 24),
+            child: Semantics(
+              button: true,
+              selected: i == selected,
+              child: InkWell(
+                onTap: () => onSelected(i),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(
+                        width: 4,
+                        color: i == selected
+                            ? Palette.accent
+                            : Colors.transparent,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: i == selected ? Palette.text : Palette.muted,
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 6),
-          Text(
-            person.name,
-            maxLines: 2,
-            textAlign: TextAlign.center,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12, height: 1.2),
-          ),
-          if (person.role != null)
-            Text(
-              person.role!,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11, color: Palette.muted),
-            ),
-        ],
-      ),
+      ],
     ),
   );
-}
-
-class PersonScreen extends ConsumerWidget {
-  const PersonScreen({required this.person, super.key});
-
-  final TmdbPerson person;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final source = ref.watch(sourceProvider);
-    final tmdb = ref.watch(tmdbProvider);
-    return Scaffold(
-      appBar: AppBar(title: Text(person.name)),
-      body: FutureBuilder(
-        future: tmdb.personCredits(person.id),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return EmptyState(
-              icon: Icons.cloud_off,
-              title: context.tr('Not available', 'Indisponible'),
-            );
-          }
-          if (!snapshot.hasData || source == null) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final items = tmdb.inPlaylist(source.id, snapshot.data!);
-          return items.isEmpty
-              ? EmptyState(
-                  icon: Icons.movie_filter_outlined,
-                  title: context.tr(
-                    'Nothing with ${person.name} in your playlist',
-                    'Rien avec ${person.name} dans votre playlist',
-                  ),
-                )
-              : PosterGrid(items: items);
-        },
-      ),
-    );
-  }
 }

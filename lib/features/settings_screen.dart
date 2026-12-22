@@ -4,11 +4,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../core/settings.dart';
 import '../core/state.dart';
+import '../core/suggestions.dart';
 import '../core/ui.dart';
 import '../data/net/http_gateway.dart';
 import '../domain/models.dart';
 import 'profiles_screen.dart';
 import 'source_screen.dart';
+import 'taste_screen.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -115,6 +117,7 @@ class SettingsScreen extends ConsumerWidget {
                 ? null
                 : () => ref.read(refreshProvider.notifier).refresh(),
           ),
+          const _SuggestionsTile(),
           choice(
             context.tr('Refresh automatically', 'Actualisation automatique'),
             s.refreshDays,
@@ -150,13 +153,11 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: Text(
               s.tmdbKey.isEmpty
                   ? context.tr(
-                      'Needed for posters, trending titles, genres and actors',
-                      'Nécessaire pour les affiches, tendances, genres et acteurs',
+                      'Optional: weekly Top 10, character names and more trailers',
+                      'Facultatif : Top 10 de la semaine, rôles et plus de bandes-annonces',
                     )
                   : context.tr('Active', 'Active'),
-              style: TextStyle(
-                color: s.tmdbKey.isEmpty ? Palette.text : Palette.muted,
-              ),
+              style: TextStyle(color: Palette.muted),
             ),
             trailing: const Icon(Icons.chevron_right, color: Palette.muted),
             onTap: () => showDialog<void>(
@@ -614,6 +615,40 @@ class _CategoriesScreenState extends ConsumerState<_CategoriesScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SuggestionsTile extends ConsumerWidget {
+  const _SuggestionsTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref
+      ..watch(metadataRevisionProvider)
+      ..watch(catalogRevisionProvider);
+    final source = ref.watch(sourceProvider);
+    if (source == null) return const SizedBox.shrink();
+    final p = ref.watch(libraryProvider).metadataProgress(source.id);
+    return ListTile(
+      title: Text(context.tr('Your tastes', 'Vos goûts')),
+      subtitle: Text(
+        p.done >= p.total
+            ? context.tr(
+                'All ${p.total} titles are analysed',
+                'Les ${p.total} titres sont analysés',
+              )
+            : context.tr(
+                '${p.done} of ${p.total} titles analysed, continues on Wi-Fi',
+                '${p.done} titres analysés sur ${p.total}, suite en Wi-Fi',
+              ),
+        style: const TextStyle(color: Palette.muted),
+      ),
+      trailing: const Icon(Icons.chevron_right, color: Palette.muted),
+      onTap: () => Navigator.of(
+        context,
+        rootNavigator: true,
+      ).push(MaterialPageRoute<void>(builder: (_) => const TasteScreen())),
     );
   }
 }

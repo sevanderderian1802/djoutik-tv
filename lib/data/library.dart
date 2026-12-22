@@ -6,7 +6,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../domain/models.dart';
 import '../domain/search_ranking.dart';
 import '../domain/titles.dart';
-import 'catalog_importer.dart' show storeEpisodes;
+import 'catalog_importer.dart' show storeEpisodes, storeMetadata;
 import 'database/schema.dart';
 
 enum TitleSort { playlist, recent, title, year, rating }
@@ -480,6 +480,7 @@ class Library {
         'episodes',
         'programmes',
         'sync_state',
+        'metadata',
       ]) {
         _db.execute('DELETE FROM $table WHERE source_id = ?', [source]);
       }
@@ -528,6 +529,7 @@ class Library {
       'progress',
       'version_choice',
       'recent_searches',
+      'feedback',
     ]) {
       _db.execute('DELETE FROM $table WHERE profile_id = ?', [id]);
     }
@@ -703,6 +705,114 @@ class Library {
   List<ContinueEntry> watchAgain(String source, String profile) =>
       _history(source, profile, (p) => p.finished);
 
+  TitleMetadata? metadata(CatalogItem item) {
+    final r = _db.select(
+      'SELECT * FROM metadata WHERE source_id = ? AND kind = ? AND group_id = ?',
+      [item.sourceId, item.kind.index, item.groupId],
+    ).firstOrNull;
+    return r == null
+        ? null
+        : TitleMetadata(
+            genres: r['genres'] as String?,
+            cast: splitNames(r['people']),
+            directors: splitNames(r['directors']),
+            plot: r['plot'] as String?,
+            trailer: r['trailer'] as String?,
+            backdrop: r['backdrop'] as String?,
+            minutes: r['minutes'] as int?,
+            complete: r['complete'] == 1,
+          );
+  }
+
+  void saveMetadata(List<(CatalogItem, TitleMetadata)> rows) {
+    _db.execute('BEGIN IMMEDIATE');
+    try {
+      storeMetadata(_db, [
+        for (final (i, m) in rows) (i.sourceId, i.kind.index, i.groupId, m),
+      ]);
+      _db.execute('COMMIT');
+    } catch (_) {
+      _db.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  static const _engaged =
+      '(EXISTS(SELECT 1 FROM progress p WHERE p.kind = t.kind AND p.group_id = t.group_id) '
+      'OR EXISTS(SELECT 1 FROM my_list l WHERE l.kind = t.kind AND l.group_id = t.group_id) '
+      'OR EXISTS(SELECT 1 FROM feedback f WHERE f.kind = t.kind AND f.group_id = t.group_id))';
+  static const _incomplete =
+      'NOT EXISTS(SELECT 1 FROM metadata m WHERE m.source_id = t.source_id '
+      'AND m.kind = t.kind AND m.group_id = t.group_id AND m.complete = 1)';
+
+  List<CatalogItem> missingMetadata(
+    String source, {
+    bool engagedOnly = false,
+    CatalogItem? near,
+    int limit = 200,
+  }) => _db
+      .select(
+        '$_select WHERE t.source_id = ? AND t.kind = ? AND $_incomplete '
+        '${engagedOnly ? 'AND $_engaged ' : ''}'
+        '${near == null ? '' : 'AND i.category_id = ? '}'
+        'ORDER BY ${near == null ? '' : 'abs(coalesce(t.year, 1900) - ?), '}'
+        '$_engaged DESC, min(t.versions, 4) DESC, '
+        'coalesce(t.rating, 0) BETWEEN 6 AND 9 DESC, t.added DESC LIMIT ?',
+        [
+          source,
+          MediaKind.movie.index,
+          if (near != null) ...[near.categoryId, near.year ?? 2015],
+          limit,
+        ],
+      )
+      .map(_item)
+      .toList();
+
+  ({int done, int total}) metadataProgress(String source) {
+    final r = _db.select(
+      'SELECT count(*) AS total, coalesce(sum(NOT ($_incomplete)), 0) AS done '
+      'FROM titles t WHERE t.source_id = ? AND t.kind IN (0, 1)',
+      [source],
+    ).first;
+    return (done: r['done'] as int, total: r['total'] as int);
+  }
+
+  List<CatalogItem> withPerson(String source, String name) => _db
+      .select(
+        '$_select JOIN metadata m ON m.source_id = t.source_id '
+        'AND m.kind = t.kind AND m.group_id = t.group_id '
+        'WHERE t.source_id = ? AND (instr(lower(m.people), ?) > 0 '
+        'OR instr(lower(m.directors), ?) > 0) ${_visible(source)}'
+        'ORDER BY t.year DESC LIMIT 200',
+        [source, _personKey(name), _personKey(name)],
+      )
+      .map(_item)
+      .toList();
+
+  static String _personKey(String name) =>
+      '|${name.replaceAllMapped(RegExp('[A-Z]'), (m) => m[0]!.toLowerCase())}|';
+
+  int? feedback(String profile, CatalogItem item) =>
+      _db.select(
+            'SELECT value FROM feedback WHERE profile_id = ? AND kind = ? AND group_id = ?',
+            [profile, item.kind.index, item.groupId],
+          ).firstOrNull?['value']
+          as int?;
+
+  void setFeedback(String profile, CatalogItem item, int? value) =>
+      value == null
+      ? _db.execute(
+          'DELETE FROM feedback WHERE profile_id = ? AND kind = ? AND group_id = ?',
+          [profile, item.kind.index, item.groupId],
+        )
+      : _db.execute('INSERT OR REPLACE INTO feedback VALUES(?,?,?,?,?)', [
+          profile,
+          item.kind.index,
+          item.groupId,
+          value,
+          _now,
+        ]);
+
   String? versionChoice(String profile, CatalogItem item) =>
       _db.select(
             'SELECT item_id FROM version_choice WHERE profile_id = ? AND kind = ? AND group_id = ?',
@@ -804,3 +914,10 @@ class Library {
   void deleteDownload(String id) =>
       _db.execute('DELETE FROM downloads WHERE id = ?', [id]);
 }
+
+List<String> splitNames(Object? value) => value is String
+    ? [
+        for (final n in value.split('|'))
+          if (n.isNotEmpty) n,
+      ]
+    : const [];

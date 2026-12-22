@@ -196,6 +196,11 @@ class MockServer {
         'category_id': '20',
         'last_modified': '1700000000',
         'cover': '',
+        'genre': 'Drame / Science-Fiction & Fantastique',
+        'cast': 'James Rich, Alexandra Blatt',
+        'director': 'Bracey Smith',
+        'plot': 'A strange radio signal from space leads agents to a crash.',
+        'youtube_trailer': 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
       },
       '1': {'series_id': '301', 'name': 'Caminandes', 'category_id': '20'},
     }),
@@ -234,7 +239,7 @@ class MockServer {
             ],
     }),
     'get_vod_info' => jsonEncode({
-      'info': {'plot': 'A test movie.', 'duration_secs': 180},
+      'info': movieInfo(int.tryParse(q['vod_id'] ?? '') ?? 0),
     }),
     'get_simple_data_table' => jsonEncode({
       'epg_listings': [
@@ -299,4 +304,54 @@ Future<void> main(List<String> args) async {
     address: InternetAddress.loopbackIPv4,
   );
   stdout.writeln('Mock server on ${server.port}');
+}
+
+Map<String, Object?> movieInfo(int id) {
+  final (genre, cast, director, plot) = switch (id) {
+    200 || 201 => (
+      'Animation, Comédie, Familial',
+      'Sacha Goedegebure',
+      'Sacha Goedegebure',
+      'A giant rabbit takes revenge on three bullying rodents in the forest.',
+    ),
+    204 => (
+      'Animation, Fantastique',
+      'Halina Reijn, Thom Hoffman',
+      'Colin Levy',
+      'A lonely young woman searches the mountains for her lost dragon.',
+    ),
+    205 => (
+      'Science-Fiction, Action',
+      'Derek de Lint, Rogier Schippers',
+      'Ian Hubert',
+      'Warriors and scientists in Amsterdam fight an army of robots.',
+    ),
+    206 => (
+      'Science-Fiction, Drame',
+      'Matthew McConaughey, Anne Hathaway',
+      'Christopher Nolan',
+      'Explorers and scientists travel through space to save humanity.',
+    ),
+    207 => (
+      'Comédie, Drame',
+      'François Cluzet, Omar Sy',
+      'Olivier Nakache, Éric Toledano',
+      'An aristocrat hires a young man from the suburbs as his carer.',
+    ),
+    208 || 209 => (
+      'Animation, Science-Fiction',
+      'Tygo Gernandt',
+      'Bassam Kurdali',
+      'Two men explore an infinite machine and its strange worlds.',
+    ),
+    _ => ('Drame', 'Mathieu Kassovitz', 'Sam Mendes', 'A test movie.'),
+  };
+  return {
+    'plot': plot,
+    'genre': genre,
+    'cast': cast,
+    'director': director,
+    'youtube_trailer': id < 202 ? 'aqz-KE-bpKQ' : '',
+    'duration_secs': 180,
+  };
 }

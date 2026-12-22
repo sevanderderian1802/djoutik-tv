@@ -1,6 +1,6 @@
 import 'package:sqlite3/sqlite3.dart';
 
-const _version = 1;
+const _version = 2;
 
 Database openDatabase(String path) {
   final db = sqlite3.open(path);
@@ -12,6 +12,7 @@ Database openDatabase(String path) {
     db.execute('BEGIN IMMEDIATE');
     try {
       if (db.userVersion < 1) db.execute(_v1);
+      if (db.userVersion < 2) db.execute(_v2);
       db.userVersion = _version;
       db.execute('COMMIT');
     } catch (_) {
@@ -110,4 +111,19 @@ CREATE TABLE downloads(
   title TEXT NOT NULL, subtitle TEXT, season INTEGER, episode INTEGER,
   image TEXT, path TEXT NOT NULL, status TEXT NOT NULL, progress REAL NOT NULL,
   size INTEGER, created INTEGER NOT NULL) WITHOUT ROWID;
+''';
+
+const _v2 = '''
+CREATE TABLE metadata(
+  source_id TEXT NOT NULL, kind INTEGER NOT NULL, group_id TEXT NOT NULL,
+  genres TEXT, people TEXT, directors TEXT, plot TEXT, trailer TEXT,
+  backdrop TEXT, minutes INTEGER, complete INTEGER NOT NULL DEFAULT 0,
+  stored INTEGER NOT NULL,
+  PRIMARY KEY(source_id, kind, group_id)) WITHOUT ROWID;
+CREATE INDEX metadata_stored ON metadata(source_id, stored);
+CREATE TABLE feedback(
+  profile_id TEXT NOT NULL, kind INTEGER NOT NULL, group_id TEXT NOT NULL,
+  value INTEGER NOT NULL, updated INTEGER NOT NULL,
+  PRIMARY KEY(profile_id, kind, group_id)) WITHOUT ROWID;
+UPDATE sync_state SET refreshed = NULL;
 ''';

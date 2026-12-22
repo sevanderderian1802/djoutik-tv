@@ -11,7 +11,7 @@ import '../data/tmdb/tmdb_api.dart';
 import '../domain/models.dart';
 import 'actions.dart';
 import 'browse.dart';
-import 'details_screen.dart';
+import 'people.dart';
 import 'home_screen.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -326,7 +326,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           scrollDirection: Axis.horizontal,
                           itemCount: _people.length,
                           separatorBuilder: (_, _) => const SizedBox(width: 12),
-                          itemBuilder: (_, i) => PersonTile(_people[i]),
+                          itemBuilder: (_, i) =>
+                              PersonTile(CastMember.tmdb(_people[i])),
                         ),
                       ),
                     ],

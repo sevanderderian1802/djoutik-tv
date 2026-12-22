@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'core/brand.dart';
 import 'core/platform.dart';
 import 'core/state.dart';
+import 'core/suggestions.dart';
 import 'core/ui.dart';
 import 'data/downloads/download_manager.dart';
 import 'features/downloads_screen.dart';
@@ -113,6 +114,7 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(ref.read(refreshProvider.notifier).refreshIfStale());
+      ref.listenManual(collectorProvider, (_, _) {});
       unawaited(
         ref
             .read(downloadsProvider.notifier)

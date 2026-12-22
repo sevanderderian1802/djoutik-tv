@@ -296,3 +296,7 @@ final tmdbProvider = Provider<TmdbApi>(
 );
 
 String newId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+
+abstract final class Playback {
+  static bool active = false;
+}

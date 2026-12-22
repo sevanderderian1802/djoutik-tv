@@ -118,7 +118,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Test');
       await tapText('Save');
       await tapText('Test');
-      await see('Recently added movies');
+      await see('What do you like?');
 
       await tapText('Search');
       await tester.enterText(find.byType(TextField), 'big buk buny');
@@ -177,9 +177,9 @@ void main() {
       await tapText('Home');
       await see('Continue watching');
       await tapText('TV shows');
-    await until('see poster', () => shown(find.text('Pioneer One')));
-    await tester.tapAt(tester.getCenter(find.text('Pioneer One').first));
-    await tester.pump(const Duration(milliseconds: 600));
+      await until('see poster', () => shown(find.text('Pioneer One')));
+      await tester.tapAt(tester.getCenter(find.text('Pioneer One').first));
+      await tester.pump(const Duration(milliseconds: 600));
       await tap(find.textContaining('Play S1 E1'), 'play first episode');
       await plays('episode 1');
       await engine.seek(playing.duration - const Duration(seconds: 4));
@@ -197,7 +197,15 @@ void main() {
             playing.position < const Duration(seconds: 30),
       );
       await leave();
+      await see('Cast');
+      await see('James Rich');
+      await tester.dragUntilVisible(
+        find.text('Season 1').hitTestable(),
+        find.byType(CustomScrollView).last,
+        const Offset(0, -250),
+      );
       await see('Season 1');
+      await see('More Like This');
       await tester.pageBack();
       await tester.pump(const Duration(milliseconds: 600));
 
