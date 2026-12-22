@@ -1,6 +1,8 @@
 import 'package:sqlite3/sqlite3.dart';
 
-const _version = 2;
+import '../sync/sync_tables.dart';
+
+const _version = 3;
 
 Database openDatabase(String path) {
   final db = sqlite3.open(path);
@@ -13,6 +15,7 @@ Database openDatabase(String path) {
     try {
       if (db.userVersion < 1) db.execute(_v1);
       if (db.userVersion < 2) db.execute(_v2);
+      if (db.userVersion < 3) db.execute(syncSchema());
       db.userVersion = _version;
       db.execute('COMMIT');
     } catch (_) {

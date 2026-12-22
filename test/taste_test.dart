@@ -14,6 +14,8 @@ import 'package:djoutik_tv/domain/taste.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
 
+import 'support/downgrade.dart';
+
 import '../tool/mock_server/server.dart';
 
 TitleRef at(int i) => (kind: 0, group: '$i');
@@ -294,7 +296,9 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     final path = '${dir.path}/old.db';
     Library(path).close();
-    sqlite3.open(path)
+    final old = sqlite3.open(path);
+    removeSyncSchema(old);
+    old
       ..execute('DROP TABLE metadata')
       ..execute('DROP TABLE feedback')
       ..execute("INSERT INTO profiles VALUES('p','Me',1,1)")
@@ -305,6 +309,6 @@ void main() {
     addTearDown(library.close);
     expect(library.profiles().single.name, 'Me');
     expect(library.syncState('s').refreshed, isNull);
-    expect(openDatabase(path).userVersion, 2);
+    expect(openDatabase(path).userVersion, 3);
   });
 }

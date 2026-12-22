@@ -105,6 +105,30 @@ class Settings {
     'mergeCategories': mergeCategories,
   });
 
+  static const _shared = [
+    'language',
+    'tmdbKey',
+    'refreshDays',
+    'guideEnabled',
+    'autoplay',
+    'audioLanguage',
+    'subtitleLanguage',
+    'subtitlesOn',
+  ];
+
+  Map<String, String> get shared {
+    final all = jsonDecode(encode()) as Map<String, dynamic>;
+    return {for (final name in _shared) name: jsonEncode(all[name])};
+  }
+
+  Settings withShared(Map<String, String> values) {
+    final all = jsonDecode(encode()) as Map<String, dynamic>;
+    for (final name in _shared) {
+      if (values[name] case final value?) all[name] = jsonDecode(value);
+    }
+    return decode(jsonEncode(all));
+  }
+
   static Settings decode(String? raw) {
     const d = Settings();
     if (raw == null) return d;

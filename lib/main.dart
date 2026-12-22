@@ -13,6 +13,7 @@ import 'core/brand.dart';
 import 'core/platform.dart';
 import 'core/state.dart';
 import 'core/suggestions.dart';
+import 'core/sync.dart';
 import 'core/ui.dart';
 import 'data/downloads/download_manager.dart';
 import 'features/downloads_screen.dart';
@@ -74,6 +75,7 @@ class _DjoutikAppState extends ConsumerState<DjoutikApp>
     final hasSource = ref.watch(
       sourcesProvider.select((s) => s.all.isNotEmpty),
     );
+    if (hasSource) ref.listen(syncProvider, (_, _) {});
     return Language(
       code: code,
       child: MaterialApp(

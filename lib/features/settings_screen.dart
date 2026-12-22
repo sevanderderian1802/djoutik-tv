@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../core/settings.dart';
 import '../core/state.dart';
 import '../core/suggestions.dart';
+import '../core/sync.dart';
 import '../core/ui.dart';
 import '../data/net/http_gateway.dart';
 import '../domain/models.dart';
@@ -117,6 +118,7 @@ class SettingsScreen extends ConsumerWidget {
                 ? null
                 : () => ref.read(refreshProvider.notifier).refresh(),
           ),
+          const _SyncTile(),
           const _SuggestionsTile(),
           choice(
             context.tr('Refresh automatically', 'Actualisation automatique'),
@@ -649,6 +651,44 @@ class _SuggestionsTile extends ConsumerWidget {
         context,
         rootNavigator: true,
       ).push(MaterialPageRoute<void>(builder: (_) => const TasteScreen())),
+    );
+  }
+}
+
+class _SyncTile extends ConsumerWidget {
+  const _SyncTile();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sync = ref.watch(syncProvider);
+    final last = sync.last;
+    final time = last == null ? null : clock(last);
+    return ListTile(
+      leading: sync.busy
+          ? const SizedBox.square(
+              dimension: 22,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(
+              sync.failed
+                  ? Icons.cloud_off_outlined
+                  : Icons.cloud_done_outlined,
+            ),
+      title: Text(
+        context.tr('Sync between devices', 'Synchronisation des appareils'),
+      ),
+      subtitle: Text(
+        sync.failed
+            ? context.tr(
+                'Not synced for now. New attempt soon.',
+                'Pas synchronisé pour le moment. Nouvel essai bientôt.',
+              )
+            : time == null
+            ? context.tr('In progress…', 'En cours…')
+            : context.tr('Up to date at $time', 'À jour à $time'),
+        style: const TextStyle(color: Palette.muted),
+      ),
+      onTap: sync.busy ? null : () => ref.read(syncProvider.notifier).sync(),
     );
   }
 }

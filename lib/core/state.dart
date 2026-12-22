@@ -75,12 +75,38 @@ final libraryProvider = Provider((ref) => ref.watch(bootProvider).library);
 
 class SettingsController extends Notifier<Settings> {
   @override
-  Settings build() => Settings.decode(
-    ref.watch(bootProvider).preferences.getString('settings'),
-  );
+  Settings build() {
+    final saved = Settings.decode(
+      ref.watch(bootProvider).preferences.getString('settings'),
+    );
+    _share(const Settings(), saved);
+    return saved;
+  }
+
+  void _share(Settings before, Settings after) {
+    final store = ref.read(libraryProvider).sync;
+    final known = store.settings();
+    final old = before.shared;
+    for (final MapEntry(key: name, :value) in after.shared.entries) {
+      if (value != old[name] && value != known[name]) {
+        store.saveSetting(name, value);
+      }
+    }
+  }
+
+  void adoptShared() {
+    final shared = ref.read(libraryProvider).sync.settings();
+    _save(state.withShared(shared));
+  }
 
   void update(Settings Function(Settings) change) {
-    state = change(state);
+    final before = state;
+    _save(change(before));
+    _share(before, state);
+  }
+
+  void _save(Settings settings) {
+    state = settings;
     unawaited(
       ref.read(bootProvider).preferences.setString('settings', state.encode()),
     );

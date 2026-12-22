@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:djoutik_tv/core/state.dart';
+import 'package:djoutik_tv/core/sync.dart';
 import 'package:djoutik_tv/data/downloads/download_manager.dart';
 import 'package:djoutik_tv/domain/models.dart';
 import 'package:djoutik_tv/features/player_screen.dart';
@@ -96,6 +97,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           bootProvider.overrideWithValue(boot),
+          syncRemoteProvider.overrideWithValue(null),
           engineFactoryProvider.overrideWithValue(
             (options) => engine = MediaKitEngine(options),
           ),

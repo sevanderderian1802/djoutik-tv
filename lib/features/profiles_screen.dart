@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/brand.dart';
 import '../core/state.dart';
+import '../core/sync.dart';
 import '../core/ui.dart';
 import '../domain/models.dart';
 
@@ -19,6 +20,26 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
   @override
   Widget build(BuildContext context) {
     final profiles = ref.watch(profilesProvider);
+    final sync = ref.watch(syncProvider);
+    if (profiles.isEmpty && sync.busy && sync.last == null && !sync.failed) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 24),
+              Text(
+                context.tr(
+                  'Looking for your profiles…',
+                  'Recherche de vos profils…',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(centerTitle: true, title: const Wordmark(height: 30)),
       body: SafeArea(

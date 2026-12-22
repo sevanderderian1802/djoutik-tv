@@ -8,6 +8,7 @@ import '../domain/search_ranking.dart';
 import '../domain/titles.dart';
 import 'catalog_importer.dart' show storeEpisodes, storeMetadata;
 import 'database/schema.dart';
+import 'sync/sync_store.dart';
 
 enum TitleSort { playlist, recent, title, year, rating }
 
@@ -93,6 +94,7 @@ class Library {
   Library(String path) : _db = openDatabase(path);
 
   final Database _db;
+  late final sync = SyncStore(_db);
 
   static const _select =
       'SELECT i.*, t.versions FROM titles t JOIN items i '
