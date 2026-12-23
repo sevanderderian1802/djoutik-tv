@@ -1,0 +1,4 @@
+{
+  "SUPABASE_HOST": "your-project.supabase.co",
+  "SUPABASE_KEY": "your-publishable-key"
+}

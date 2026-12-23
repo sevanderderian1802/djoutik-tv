@@ -24,9 +24,9 @@ abstract interface class SyncRemote {
 class SupabaseRemote implements SyncRemote {
   SupabaseRemote({http.Client? client}) : _client = client ?? http.Client();
 
-  static const _host = 'your-project.supabase.co';
-  static const _publishableKey =
-      'your-publishable-key';
+  static const _host = String.fromEnvironment('SUPABASE_HOST');
+  static const _publishableKey = String.fromEnvironment('SUPABASE_KEY');
+  static const configured = _host != '' && _publishableKey != '';
 
   final http.Client _client;
 

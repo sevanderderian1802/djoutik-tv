@@ -10,6 +10,7 @@ import '../domain/models.dart';
 import 'state.dart';
 
 final syncRemoteProvider = Provider<SyncRemote?>((ref) {
+  if (!SupabaseRemote.configured) return null;
   final remote = SupabaseRemote();
   ref.onDispose(remote.close);
   return remote;

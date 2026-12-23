@@ -41,5 +41,5 @@ void main() {
       remote.close();
       dir.deleteSync(recursive: true);
     }
-  });
+  }, skip: !SupabaseRemote.configured);
 }

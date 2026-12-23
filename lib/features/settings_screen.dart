@@ -118,7 +118,7 @@ class SettingsScreen extends ConsumerWidget {
                 ? null
                 : () => ref.read(refreshProvider.notifier).refresh(),
           ),
-          const _SyncTile(),
+          if (ref.watch(syncRemoteProvider) != null) const _SyncTile(),
           const _SuggestionsTile(),
           choice(
             context.tr('Refresh automatically', 'Actualisation automatique'),
