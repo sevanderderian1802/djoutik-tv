@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/adaptive.dart';
 import '../core/brand.dart';
+import '../core/platform.dart';
 import '../core/state.dart';
 import '../core/suggestions.dart';
 import '../core/ui.dart';
@@ -183,6 +184,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
         const SizedBox(height: 10),
       ],
       FilledButton.icon(
+        autofocus: PlatformBridge.isTv,
         style: lightButton,
         onPressed: item.kind == MediaKind.series && next == null
             ? null

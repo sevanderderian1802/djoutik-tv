@@ -14,6 +14,7 @@ import 'core/platform.dart';
 import 'core/state.dart';
 import 'core/suggestions.dart';
 import 'core/sync.dart';
+import 'core/tv.dart';
 import 'core/ui.dart';
 import 'data/downloads/download_manager.dart';
 import 'features/downloads_screen.dart';
@@ -27,6 +28,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   MediaKit.ensureInitialized();
   await PlatformBridge.initialize();
+  unawaited(forgetFinishedDownloads());
   final support = await getApplicationSupportDirectory();
   final boot = await Boot.load(
     databasePath: '${support.path}/library.db',
@@ -82,6 +84,7 @@ class _DjoutikAppState extends ConsumerState<DjoutikApp>
         title: 'Djoutik TV',
         debugShowCheckedModeBanner: false,
         theme: buildTheme(),
+        builder: (context, child) => TvFrame(child: child!),
         scrollBehavior: const MaterialScrollBehavior().copyWith(
           dragDevices: PointerDeviceKind.values.toSet(),
         ),

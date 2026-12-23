@@ -7,6 +7,7 @@ abstract final class PlatformBridge {
   static const _channel = MethodChannel('tv.djoutik/platform');
   static void Function(bool active)? onPictureInPicture;
   static bool supportsPictureInPicture = false;
+  static bool isTv = false;
 
   static Future<void> initialize() async {
     if (!Platform.isAndroid) return;
@@ -16,9 +17,11 @@ abstract final class PlatformBridge {
       }
     });
     try {
+      isTv = await _channel.invokeMethod<bool>('isTelevision') ?? false;
       supportsPictureInPicture =
-          await _channel.invokeMethod<bool>('supportsPictureInPicture') ??
-          false;
+          !isTv &&
+          (await _channel.invokeMethod<bool>('supportsPictureInPicture') ??
+              false);
     } on MissingPluginException {
       supportsPictureInPicture = false;
     }

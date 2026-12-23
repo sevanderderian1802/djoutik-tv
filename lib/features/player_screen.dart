@@ -9,6 +9,7 @@ import '../core/adaptive.dart';
 import '../core/platform.dart';
 import '../core/settings.dart';
 import '../core/state.dart';
+import '../core/tv.dart';
 import '../core/ui.dart';
 import '../data/library.dart';
 import '../domain/models.dart';
@@ -61,6 +62,8 @@ class PlayerScreen extends ConsumerStatefulWidget {
 
 class _PlayerScreenState extends ConsumerState<PlayerScreen>
     with WidgetsBindingObserver {
+  final _screen = FocusNode();
+  final _play = FocusNode();
   late PlayRequest _request = widget.request;
   late final PlayerEngine _engine;
   late final Library _library;
@@ -113,6 +116,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _save = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
     unawaited(_open());
     _scheduleHide();
+    _focusControls();
   }
 
   @override
@@ -322,12 +326,14 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     _hide = Timer(const Duration(seconds: 4), () {
       if (mounted && _engine.state.value.playing && _dragging == null) {
         setState(() => _controls = false);
+        _focusControls();
       }
     });
   }
 
   void _show() {
     setState(() => _controls = true);
+    _focusControls();
     _scheduleHide();
   }
 
@@ -366,8 +372,62 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     });
   }
 
+  KeyEventResult _onRemote(KeyEvent event) {
+    final key = event.logicalKey;
+    if (_nextIn != null ||
+        (_engine.state.value.error != null && _retries >= 4)) {
+      return KeyEventResult.ignored;
+    }
+    if (key == LogicalKeyboardKey.mediaFastForward) {
+      _jump(30);
+    } else if (key == LogicalKeyboardKey.mediaRewind) {
+      _jump(-30);
+    } else if (key == LogicalKeyboardKey.mediaPlayPause ||
+        key == LogicalKeyboardKey.mediaPlay ||
+        key == LogicalKeyboardKey.mediaPause) {
+      _togglePlay();
+    } else if (key == LogicalKeyboardKey.channelUp) {
+      _zap(1);
+    } else if (key == LogicalKeyboardKey.channelDown) {
+      _zap(-1);
+    } else if (_controls) {
+      _scheduleHide();
+      return KeyEventResult.ignored;
+    } else if (key == LogicalKeyboardKey.arrowRight && !_request.isLive) {
+      _jump(event is KeyRepeatEvent ? 30 : 10);
+    } else if (key == LogicalKeyboardKey.arrowLeft && !_request.isLive) {
+      _jump(event is KeyRepeatEvent ? -30 : -10);
+    } else if (key == LogicalKeyboardKey.arrowUp && _request.isLive) {
+      _zap(1);
+    } else if (key == LogicalKeyboardKey.arrowDown && _request.isLive) {
+      _zap(-1);
+    } else if (isSelectKey(key) ||
+        key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight) {
+      _show();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  void _focusControls() {
+    if (!PlatformBridge.isTv) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      if (_controls && _nextIn == null) {
+        if (_screen.hasPrimaryFocus || !_screen.hasFocus) _play.requestFocus();
+      } else if (!_controls) {
+        _screen.requestFocus();
+      }
+    });
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is KeyUpEvent) return KeyEventResult.ignored;
+    if (PlatformBridge.isTv) return _onRemote(event);
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.space ||
         key == LogicalKeyboardKey.mediaPlayPause) {
@@ -420,6 +480,8 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     unawaited(_engine.dispose());
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(const []);
+    _screen.dispose();
+    _play.dispose();
     super.dispose();
   }
 
@@ -433,12 +495,20 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     final fold = context.tabletopFold;
     final height = MediaQuery.sizeOf(context).height;
     return PopScope(
+      canPop:
+          !(PlatformBridge.isTv && _controls && s.playing && _nextIn == null),
       onPopInvokedWithResult: (popped, _) {
-        if (popped) _saveProgress();
+        if (popped) {
+          _saveProgress();
+        } else {
+          setState(() => _controls = false);
+          _focusControls();
+        }
       },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: Focus(
+          focusNode: _screen,
           autofocus: true,
           onKeyEvent: _onKey,
           child: MouseRegion(
@@ -490,19 +560,22 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                   top: fold?.bottom ?? 0,
                   right: 0,
                   bottom: 0,
-                  child: IgnorePointer(
-                    ignoring: !_controls && fold == null,
-                    child: AnimatedOpacity(
-                      opacity:
-                          (_controls || fold != null) &&
-                              _nextIn == null &&
-                              !failed
-                          ? 1
-                          : 0,
-                      duration: const Duration(milliseconds: 180),
-                      child: _locked
-                          ? _lockedOverlay()
-                          : _overlay(s, tabletop: fold != null),
+                  child: ExcludeFocus(
+                    excluding: !_controls && fold == null,
+                    child: IgnorePointer(
+                      ignoring: !_controls && fold == null,
+                      child: AnimatedOpacity(
+                        opacity:
+                            (_controls || fold != null) &&
+                                _nextIn == null &&
+                                !failed
+                            ? 1
+                            : 0,
+                        duration: const Duration(milliseconds: 180),
+                        child: _locked
+                            ? _lockedOverlay()
+                            : _overlay(s, tabletop: fold != null),
+                      ),
                     ),
                   ),
                 ),
@@ -572,6 +645,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                 ),
                 const SizedBox(width: 12),
                 FilledButton.icon(
+                  autofocus: PlatformBridge.isTv,
                   onPressed: () => _playEpisode(next),
                   icon: const Icon(Icons.play_arrow_rounded),
                   label: Text(context.tr('Play now', 'Lire maintenant')),
@@ -711,6 +785,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         : context.tr('Play', 'Lecture'),
                     _togglePlay,
                     size: 60,
+                    focusNode: _play,
                   ),
                   const SizedBox(width: 36),
                   if (!live)
@@ -758,22 +833,25 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                         ),
                       ),
                       Expanded(
-                        child: Slider(
-                          value: position.clamp(0, total <= 0 ? 1 : total),
-                          max: total <= 0 ? 1 : total,
-                          secondaryTrackValue: s.buffered.inMilliseconds
-                              .toDouble()
-                              .clamp(0, total <= 0 ? 1 : total),
-                          onChanged: total <= 0
-                              ? null
-                              : (v) => setState(() => _dragging = v),
-                          onChangeEnd: (v) {
-                            unawaited(
-                              _engine.seek(Duration(milliseconds: v.round())),
-                            );
-                            setState(() => _dragging = null);
-                            _scheduleHide();
-                          },
+                        child: ExcludeFocus(
+                          excluding: PlatformBridge.isTv,
+                          child: Slider(
+                            value: position.clamp(0, total <= 0 ? 1 : total),
+                            max: total <= 0 ? 1 : total,
+                            secondaryTrackValue: s.buffered.inMilliseconds
+                                .toDouble()
+                                .clamp(0, total <= 0 ? 1 : total),
+                            onChanged: total <= 0
+                                ? null
+                                : (v) => setState(() => _dragging = v),
+                            onChangeEnd: (v) {
+                              unawaited(
+                                _engine.seek(Duration(milliseconds: v.round())),
+                              );
+                              setState(() => _dragging = null);
+                              _scheduleHide();
+                            },
+                          ),
                         ),
                       ),
                       Text(
@@ -817,11 +895,12 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
                       context.tr('Channels', 'Chaînes'),
                       _openChannels,
                     ),
-                  _action(
-                    Icons.lock_open,
-                    context.tr('Lock', 'Verrouiller'),
-                    () => setState(() => _locked = true),
-                  ),
+                  if (!PlatformBridge.isTv)
+                    _action(
+                      Icons.lock_open,
+                      context.tr('Lock', 'Verrouiller'),
+                      () => setState(() => _locked = true),
+                    ),
                   _action(
                     Icons.query_stats,
                     context.tr('Statistics', 'Statistiques'),
@@ -841,7 +920,9 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
     String label,
     VoidCallback onTap, {
     double size = 42,
+    FocusNode? focusNode,
   }) => IconButton(
+    focusNode: focusNode,
     tooltip: label,
     iconSize: size,
     onPressed: onTap,

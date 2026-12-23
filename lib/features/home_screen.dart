@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/adaptive.dart';
 import '../core/brand.dart';
+import '../core/platform.dart';
 import '../core/state.dart';
 import '../core/suggestions.dart';
 import '../core/ui.dart';
@@ -631,6 +632,7 @@ class _WideHero extends ConsumerWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             FilledButton.icon(
+                              autofocus: PlatformBridge.isTv,
                               style: lightButton,
                               onPressed: () => playItem(context, ref, item),
                               icon: const Icon(Icons.play_arrow_rounded),

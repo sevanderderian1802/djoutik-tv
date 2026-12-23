@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/adaptive.dart';
 import '../core/brand.dart';
+import '../core/platform.dart';
 import '../core/state.dart';
 import '../core/sync.dart';
 import '../core/ui.dart';
@@ -64,6 +65,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                   children: [
                     for (final p in profiles)
                       _Tile(
+                        autofocus: PlatformBridge.isTv && p == profiles.first,
                         label: p.name,
                         onTap: () => _managing
                             ? editProfile(context, ref, p)
@@ -129,8 +131,10 @@ class _Tile extends StatelessWidget {
     required this.child,
     required this.onTap,
     this.onLongPress,
+    this.autofocus = false,
   });
 
+  final bool autofocus;
   final String label;
   final Widget child;
   final VoidCallback onTap;
@@ -139,6 +143,7 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InkWell(
     borderRadius: BorderRadius.circular(4),
+    autofocus: autofocus,
     onTap: onTap,
     onLongPress: onLongPress,
     child: SizedBox(

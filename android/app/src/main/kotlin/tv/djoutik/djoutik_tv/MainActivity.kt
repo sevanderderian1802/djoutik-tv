@@ -25,6 +25,9 @@ class MainActivity : FlutterActivity() {
         ).apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "isTelevision" -> result.success(
+                        packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
+                    )
                     "supportsPictureInPicture" -> result.success(pictureInPictureSupported)
                     "setPlaying" -> {
                         playing = call.arguments as Boolean

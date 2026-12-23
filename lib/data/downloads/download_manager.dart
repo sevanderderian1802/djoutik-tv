@@ -23,6 +23,14 @@ String downloadId(CatalogItem item, {Episode? episode}) => episode == null
     ? item.key
     : '${item.key}:${episode.season}:${episode.number}';
 
+Future<void> forgetFinishedDownloads() async {
+  final database = FileDownloader().database;
+  await database.deleteRecordsWithIds([
+    for (final record in await database.allRecords())
+      if (record.status.isFinalState) record.taskId,
+  ]);
+}
+
 class DownloadManager extends Notifier<List<DownloadEntry>> {
   StreamSubscription<TaskUpdate>? _subscription;
   final _lastWrite = <String, DateTime>{};
@@ -54,21 +62,12 @@ class DownloadManager extends Notifier<List<DownloadEntry>> {
       progressBar: true,
     );
     await downloader.start();
-    await _forgetFinished();
     for (final entry in state) {
       if (entry.complete && !File(entry.path).existsSync()) {
         _library.updateDownload(entry.id, status: 'missing');
       }
     }
     _reload();
-  }
-
-  Future<void> _forgetFinished() async {
-    final database = FileDownloader().database;
-    await database.deleteRecordsWithIds([
-      for (final record in await database.allRecords())
-        if (record.status.isFinalState) record.taskId,
-    ]);
   }
 
   void _reload() => state = _library.downloads();
@@ -82,7 +81,10 @@ class DownloadManager extends Notifier<List<DownloadEntry>> {
     switch (update) {
       case TaskStatusUpdate(:final status):
         if (status.isFinalState) {
-          Timer(const Duration(seconds: 2), () => unawaited(_forgetFinished()));
+          Timer(
+            const Duration(seconds: 2),
+            () => unawaited(forgetFinishedDownloads()),
+          );
         }
         if (status == TaskStatus.canceled) return;
         final name = switch (status) {
