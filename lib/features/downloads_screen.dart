@@ -184,6 +184,7 @@ class _Tile extends ConsumerWidget {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(
           context.tr(
             'Delete “${entry.title}”?',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/adaptive.dart';
 import '../core/brand.dart';
 import '../core/state.dart';
 import '../core/sync.dart';
@@ -141,14 +142,15 @@ class _Tile extends StatelessWidget {
     onTap: onTap,
     onLongPress: onLongPress,
     child: SizedBox(
-      width: 124,
+      width: 124 * context.textGrowth.clamp(1, 1.4),
       child: Column(
         children: [
           child,
           const SizedBox(height: 10),
           Text(
             label,
-            maxLines: 1,
+            maxLines: 2,
+            textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Palette.muted, fontSize: 16),
           ),
@@ -204,6 +206,7 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(
       widget.profile == null
           ? context.tr('New profile', 'Nouveau profil')
@@ -268,6 +271,7 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(
           context.tr('Delete this profile?', 'Supprimer ce profil ?'),
         ),

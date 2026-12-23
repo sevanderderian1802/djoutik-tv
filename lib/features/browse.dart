@@ -144,7 +144,7 @@ class ContinueRow extends ConsumerWidget {
     children: [
       SectionTitle(title),
       SizedBox(
-        height: context.wide ? 242 : 206,
+        height: (context.wide ? 226 : 190) + 16 * context.textGrowth,
         child: ListView.separated(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           scrollDirection: Axis.horizontal,

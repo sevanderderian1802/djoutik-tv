@@ -199,7 +199,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
         label: Text(_playLabel(context, resume != null, next?.episode)),
       ),
       const SizedBox(height: 10),
-      Row(
+      _Shortcuts(
         children: [
           _Shortcut(
             icon: listed ? Icons.check : Icons.add,
@@ -524,6 +524,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(
           context.tr(
             'Download ${episodes.length} episodes?',
@@ -712,6 +713,27 @@ class _MatchScreenState extends ConsumerState<_MatchScreen> {
   );
 }
 
+class _Shortcuts extends StatelessWidget {
+  const _Shortcuts({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final perRow = context.largeText && children.length > 3
+        ? (children.length == 4 ? 2 : 3)
+        : children.length;
+    return LayoutBuilder(
+      builder: (context, box) => Wrap(
+        children: [
+          for (final child in children)
+            SizedBox(width: box.maxWidth / perRow, child: child),
+        ],
+      ),
+    );
+  }
+}
+
 class _Shortcut extends StatelessWidget {
   const _Shortcut({
     required this.icon,
@@ -724,24 +746,22 @@ class _Shortcut extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Expanded(
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        child: Column(
-          children: [
-            Icon(icon),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Palette.muted),
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(4),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 2),
+      child: Column(
+        children: [
+          Icon(icon),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, color: Palette.muted),
+          ),
+        ],
       ),
     ),
   );

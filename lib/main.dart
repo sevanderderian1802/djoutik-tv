@@ -180,20 +180,24 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
       return Scaffold(
         body: Row(
           children: [
-            NavigationRail(
-              selectedIndex: _tab,
-              onDestinationSelected: _go,
-              labelType: NavigationRailLabelType.all,
-              groupAlignment: 0,
-              destinations: [
-                for (final (icon, selected, label) in tabs)
-                  NavigationRailDestination(
-                    icon: Icon(icon),
-                    selectedIcon: Icon(selected),
-                    label: Text(label),
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                  ),
-              ],
+            MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: NavigationRail(
+                scrollable: true,
+                selectedIndex: _tab,
+                onDestinationSelected: _go,
+                labelType: NavigationRailLabelType.all,
+                groupAlignment: 0,
+                destinations: [
+                  for (final (icon, selected, label) in tabs)
+                    NavigationRailDestination(
+                      icon: Icon(icon),
+                      selectedIcon: Icon(selected),
+                      label: Text(label),
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                    ),
+                ],
+              ),
             ),
             Expanded(
               child: MediaQuery.removePadding(

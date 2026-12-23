@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/adaptive.dart';
 import '../core/state.dart';
 import '../core/suggestions.dart';
 import '../core/ui.dart';
@@ -31,9 +32,9 @@ class SimilarGrid extends StatelessWidget {
       : SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
           sliver: SliverGrid.builder(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 260,
-              mainAxisExtent: 292,
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 260 * context.textGrowth,
+              mainAxisExtent: 292 * context.textGrowth,
               crossAxisSpacing: 10,
               mainAxisSpacing: 10,
             ),
@@ -80,7 +81,7 @@ class SimilarCard extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                height: 108,
+                height: 108 * context.textGrowth,
                 width: double.infinity,
                 child: Stack(
                   fit: StackFit.expand,

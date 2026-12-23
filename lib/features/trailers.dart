@@ -87,7 +87,7 @@ class TrailerRow extends StatelessWidget {
       children: [
         SectionTitle(context.tr('Trailers & More', 'Bandes-annonces')),
         SizedBox(
-          height: width * 9 / 16 + 52,
+          height: width * 9 / 16 + 8 + 44 * context.textGrowth,
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             scrollDirection: Axis.horizontal,

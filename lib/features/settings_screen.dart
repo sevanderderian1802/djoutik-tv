@@ -302,6 +302,7 @@ class SettingsScreen extends ConsumerWidget {
     final value = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(context.tr('User agent', 'User agent')),
         content: TextField(controller: text),
         actions: [
@@ -388,6 +389,7 @@ class _SourceTile extends ConsumerWidget {
     final go = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(
           context.tr('Remove ${source.name}?', 'Retirer ${source.name} ?'),
         ),
@@ -459,6 +461,7 @@ class _TmdbDialogState extends ConsumerState<TmdbDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(context.tr('TMDB key', 'Clé TMDB')),
     content: Column(
       mainAxisSize: MainAxisSize.min,

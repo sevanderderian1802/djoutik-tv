@@ -464,16 +464,16 @@ class _TopResult extends ConsumerWidget {
       },
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-        child: SizedBox(
-          height: 150,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 150),
           child: Row(
             children: [
-              IgnorePointer(child: Poster(item)),
+              IgnorePointer(child: SizedBox(height: 150, child: Poster(item))),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       item.cleanTitle,

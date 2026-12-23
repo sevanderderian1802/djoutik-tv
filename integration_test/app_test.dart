@@ -39,6 +39,16 @@ void main() {
   testWidgets(
     'set up, find, watch, resume and download',
     (tester) async {
+      final report = FlutterError.onError;
+      FlutterError.onError = (details) {
+        final where = details.informationCollector
+            ?.call()
+            .map((n) => n.toStringDeep(minLevel: DiagnosticLevel.info))
+            .join('\n');
+        debugPrint('LAYOUT ${details.exception}\n$where', wrapWidth: 400);
+        report?.call(details);
+      };
+      addTearDown(() => FlutterError.onError = report);
       Future<void> until(
         String what,
         bool Function() ready, {
@@ -53,10 +63,34 @@ void main() {
       }
 
       bool shown(Finder f) => f.evaluate().isNotEmpty;
-      Future<void> see(String text) =>
-          until('see "$text"', () => shown(find.text(text).hitTestable()));
+      Future<void> reach(Finder f, String what) async {
+        final patience = DateTime.now().add(const Duration(seconds: 4));
+        final end = DateTime.now().add(const Duration(seconds: 25));
+        while (!shown(f.hitTestable())) {
+          if (DateTime.now().isAfter(end)) fail('Timed out: $what');
+          if (DateTime.now().isAfter(patience)) {
+            if (shown(f)) {
+              await Scrollable.ensureVisible(
+                f.evaluate().first,
+                alignment: 0.5,
+              );
+            } else {
+              final view =
+                  tester.view.physicalSize / tester.view.devicePixelRatio;
+              await tester.dragFrom(
+                Offset(view.width * 0.6, view.height * 0.7),
+                Offset(0, -view.height * 0.3),
+              );
+            }
+          }
+          await tester.pump(const Duration(milliseconds: 150));
+        }
+        debugPrint('STEP ok: $what');
+      }
+
+      Future<void> see(String text) => reach(find.text(text), 'see "$text"');
       Future<void> tap(Finder f, String what) async {
-        await until(what, () => shown(f.hitTestable()));
+        await reach(f, what);
         await tester.tap(f.hitTestable().first);
         await tester.pump(const Duration(milliseconds: 400));
       }
@@ -178,6 +212,20 @@ void main() {
 
       await tapText('Home');
       await see('Continue watching');
+      for (var i = 0; i < 6; i++) {
+        await tester.dragFrom(
+          tester.getCenter(find.byType(CustomScrollView).hitTestable().first),
+          const Offset(0, -300),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      for (var i = 0; i < 9; i++) {
+        await tester.dragFrom(
+          tester.getCenter(find.byType(CustomScrollView).hitTestable().first),
+          const Offset(0, 300),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
       await tapText('TV shows');
       await until('see poster', () => shown(find.text('Pioneer One')));
       await tester.tapAt(tester.getCenter(find.text('Pioneer One').first));

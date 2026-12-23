@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -141,7 +143,7 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
           ? Row(
               children: [
                 SizedBox(
-                  width: 208,
+                  width: 208 * math.min(context.textGrowth, 1.25),
                   child: _CategoryPane(
                     entries: [
                       (_favorites, context.tr('Favorites', 'Favoris')),
@@ -226,7 +228,7 @@ class _ChannelList extends ConsumerWidget {
     final profile = ref.watch(profileProvider)!;
     final now = DateTime.now();
     return ListView.builder(
-      itemExtent: 80,
+      itemExtent: 36 + 44 * context.textGrowth,
       itemCount: channels.length,
       itemBuilder: (context, i) {
         final c = channels[i];
@@ -471,7 +473,7 @@ class _GuideGridState extends ConsumerState<_GuideGrid> {
         child: Column(
           children: [
             SizedBox(
-              height: 30,
+              height: 14 + 16 * context.textGrowth,
               child: Stack(
                 children: [
                   for (var h = 0; h < _span.inHours * 2; h++)
@@ -491,7 +493,7 @@ class _GuideGridState extends ConsumerState<_GuideGrid> {
             ),
             Expanded(
               child: ListView.builder(
-                itemExtent: 64,
+                itemExtent: 22 + 42 * context.textGrowth,
                 itemCount: widget.channels.length,
                 itemBuilder: (context, i) {
                   final c = widget.channels[i];
@@ -604,7 +606,7 @@ class _GuideColumns extends ConsumerWidget {
     return ListView.builder(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      itemExtent: 220,
+      itemExtent: 220 * math.min(context.textGrowth, 1.5),
       itemCount: channels.length,
       itemBuilder: (context, i) {
         final c = channels[i];

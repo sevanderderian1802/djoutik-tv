@@ -281,6 +281,7 @@ Future<void> playChannel(
         final go = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
+            scrollable: true,
             title: Text(
               context.tr(
                 'Someone may already be watching',

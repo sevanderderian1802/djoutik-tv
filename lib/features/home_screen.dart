@@ -527,7 +527,9 @@ class _WideHero extends ConsumerWidget {
       child: GestureDetector(
         onTap: () => openDetails(context, item),
         child: Container(
-          height: (MediaQuery.sizeOf(context).height * 0.5).clamp(340, 460),
+          height:
+              (MediaQuery.sizeOf(context).height * 0.5).clamp(340, 460) *
+              (context.largeText ? 1.2 : 1),
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: Palette.panel,
@@ -582,7 +584,9 @@ class _WideHero extends ConsumerWidget {
                 child: Align(
                   alignment: Alignment.bottomLeft,
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
+                    constraints: BoxConstraints(
+                      maxWidth: context.largeText ? 600 : 440,
+                    ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -609,7 +613,7 @@ class _WideHero extends ConsumerWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 14),
                         ),
-                        if (plot != null) ...[
+                        if (plot != null && !context.largeText) ...[
                           const SizedBox(height: 8),
                           Text(
                             plot!,
@@ -720,7 +724,7 @@ class LiveNowRow extends ConsumerWidget {
       children: [
         SectionTitle(context.tr('Live now', 'En direct'), onMore: onMore),
         SizedBox(
-          height: 118,
+          height: 46 + 72 * context.textGrowth,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -736,7 +740,7 @@ class LiveNowRow extends ConsumerWidget {
                 child: InkWell(
                   onTap: () => playChannel(context, ref, c, channels: channels),
                   child: Container(
-                    width: 190,
+                    width: 190 * context.textGrowth.clamp(1, 1.5),
                     padding: const EdgeInsets.all(12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

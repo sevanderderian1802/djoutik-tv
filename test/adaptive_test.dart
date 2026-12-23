@@ -34,6 +34,9 @@ void main() {
   testWidgets('only the open fold counts as wide', (tester) async {
     expect((await screen(tester, const Size(750, 832))).wide, isTrue);
     expect((await screen(tester, const Size(832, 750))).wide, isTrue);
+    expect((await screen(tester, const Size(870, 597))).wide, isTrue);
+    expect((await screen(tester, const Size(444, 701))).wide, isFalse);
+    expect((await screen(tester, const Size(701, 444))).wide, isFalse);
     expect((await screen(tester, const Size(411, 960))).wide, isFalse);
     expect((await screen(tester, const Size(960, 411))).wide, isFalse);
     expect((await screen(tester, const Size(370, 832))).wide, isFalse);

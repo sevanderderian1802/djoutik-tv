@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/adaptive.dart';
 import '../core/state.dart';
 import '../core/suggestions.dart';
 import '../core/ui.dart';
@@ -64,7 +67,7 @@ class CastRow extends ConsumerWidget {
           )
         else
           SizedBox(
-            height: 144,
+            height: 96 + 48 * context.textGrowth,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
@@ -135,7 +138,7 @@ class PersonTile extends StatelessWidget {
       MaterialPageRoute<void>(builder: (_) => PersonScreen(person: person)),
     ),
     child: SizedBox(
-      width: 86,
+      width: 86 * math.min(context.textGrowth, 1.5),
       child: Column(
         children: [
           PersonFace(person),

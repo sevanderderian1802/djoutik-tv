@@ -531,6 +531,7 @@ class TitleFallback extends StatelessWidget {
     alignment: Alignment.center,
     child: Text(
       title,
+      textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
       textAlign: TextAlign.center,
       maxLines: 4,
       overflow: TextOverflow.ellipsis,
@@ -587,6 +588,7 @@ class Poster extends ConsumerWidget {
                     ),
                     child: Text(
                       context.tr('Recently added', 'Ajout récent'),
+                      textScaler: TextScaler.noScaling,
                       maxLines: 1,
                       style: const TextStyle(
                         fontSize: 10.5,
