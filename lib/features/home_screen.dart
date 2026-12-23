@@ -544,15 +544,11 @@ class _WideHero extends ConsumerWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (image != null)
-                NetImage(
-                  image,
-                  cacheWidth: 1280,
-                  alignment: Alignment.topCenter,
-                  fallback: const ColoredBox(color: Palette.panel),
-                )
-              else
-                Align(
+              NetImage(
+                image,
+                cacheWidth: 1280,
+                alignment: Alignment.topCenter,
+                fallback: Align(
                   alignment: Alignment.centerRight,
                   child: AspectRatio(
                     aspectRatio: 2 / 3,
@@ -563,6 +559,7 @@ class _WideHero extends ConsumerWidget {
                     ),
                   ),
                 ),
+              ),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(

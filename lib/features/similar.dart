@@ -92,7 +92,12 @@ class SimilarCard extends ConsumerWidget {
                       alignment: backdrop == null
                           ? const Alignment(0, -0.4)
                           : Alignment.center,
-                      fallback: const ColoredBox(color: Palette.raised),
+                      fallback: NetImage(
+                        item.image,
+                        cacheWidth: 560,
+                        alignment: const Alignment(0, -0.4),
+                        fallback: const ColoredBox(color: Palette.raised),
+                      ),
                     ),
                     const DecoratedBox(
                       decoration: BoxDecoration(

@@ -23,6 +23,8 @@ class CastAndTrailers extends ConsumerWidget {
     required this.cast,
     required this.trailers,
     required this.name,
+    required this.item,
+    this.suggested,
     this.backdrop,
     super.key,
   });
@@ -30,15 +32,21 @@ class CastAndTrailers extends ConsumerWidget {
   final List<CastMember> cast;
   final List<Trailer> trailers;
   final String name;
+  final String item;
+  final String? suggested;
   final String? backdrop;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final shown = [
+    final shown = <({String key, String? title})>[
       for (final t in trailers)
         if (ref.watch(trailerProvider(t.key)).value case final state?
             when state.available)
           (key: t.key, title: t.title.isEmpty ? state.title : t.title),
+      if (suggested case final video? when !trailers.any((t) => t.key == video))
+        if (ref.watch(checkedTrailerProvider((item: item, video: video))).value
+            case final title?)
+          (key: video, title: title),
     ];
     Widget row(double width) =>
         TrailerRow(shown: shown, name: name, backdrop: backdrop, width: width);

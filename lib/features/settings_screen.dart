@@ -296,7 +296,8 @@ class SettingsScreen extends ConsumerWidget {
           const Padding(
             padding: EdgeInsets.all(16),
             child: Text(
-              'This product uses the TMDB API but is not endorsed or certified by TMDB.',
+              'This product uses the TMDB API but is not endorsed or certified by TMDB. '
+              'Some episode pictures: TVmaze.com (CC BY-SA).',
               style: TextStyle(color: Palette.muted, fontSize: 12),
             ),
           ),

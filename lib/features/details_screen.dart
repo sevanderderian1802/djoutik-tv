@@ -14,6 +14,7 @@ import '../data/net/http_gateway.dart';
 import '../data/tmdb/tmdb_api.dart';
 import '../domain/models.dart';
 import 'actions.dart';
+import 'episode_image.dart';
 import 'people.dart';
 import 'rating.dart';
 import 'similar.dart';
@@ -115,13 +116,7 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
     final cast = tmdb != null && tmdb.cast.isNotEmpty
         ? [for (final p in tmdb.cast) CastMember.tmdb(p)]
         : [for (final n in data?.cast ?? const <String>[]) CastMember(n)];
-    final trailers = <String, ({String key, String title})>{
-      for (final t in tmdb?.trailers ?? const <({String key, String title})>[])
-        t.key: t,
-    };
-    if (data?.trailer case final key?) {
-      trailers.putIfAbsent(key, () => (key: key, title: ''));
-    }
+    final trailers = tmdb?.trailers ?? const <Trailer>[];
     final seasons = {for (final e in _episodes ?? const <Episode>[]) e.season};
     final why = context.reason(insight?.reason);
     final versions = item.versionCount > 1
@@ -328,7 +323,12 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
                     backdrop ?? item.image,
                     alignment: Alignment.topCenter,
                     cacheWidth: 1280,
-                    fallback: const ColoredBox(color: Palette.panel),
+                    fallback: NetImage(
+                      item.image,
+                      alignment: Alignment.topCenter,
+                      cacheWidth: 1280,
+                      fallback: const ColoredBox(color: Palette.panel),
+                    ),
                   ),
                   const DecoratedBox(
                     decoration: BoxDecoration(
@@ -366,7 +366,9 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
           SliverToBoxAdapter(
             child: CastAndTrailers(
               cast: cast,
-              trailers: trailers.values.toList(),
+              trailers: trailers,
+              item: item.key,
+              suggested: data?.trailer,
               name: tmdb?.title.title ?? item.cleanTitle,
               backdrop: backdrop,
             ),
@@ -874,10 +876,11 @@ class _EpisodeTile extends ConsumerWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        NetImage(
-                          tmdbImage(extra?.still, 'w300') ?? episode.image,
-                          cacheWidth: 300,
-                          fallback: const ColoredBox(color: Palette.raised),
+                        EpisodeImage(
+                          series: series,
+                          season: episode.season,
+                          number: episode.number,
+                          image: episode.image,
                         ),
                         const Center(
                           child: DecoratedBox(

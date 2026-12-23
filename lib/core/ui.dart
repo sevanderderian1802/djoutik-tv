@@ -490,11 +490,13 @@ class NetImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.cacheWidth,
     this.alignment = Alignment.center,
+    this.placeholder = const ColoredBox(color: Palette.panel),
     super.key,
   });
 
   final String? url;
   final Widget fallback;
+  final Widget placeholder;
   final BoxFit fit;
   final int? cacheWidth;
   final Alignment alignment;
@@ -508,7 +510,7 @@ class NetImage extends StatelessWidget {
           alignment: alignment,
           memCacheWidth: cacheWidth,
           fadeInDuration: const Duration(milliseconds: 180),
-          placeholder: (_, _) => const ColoredBox(color: Palette.panel),
+          placeholder: (_, _) => placeholder,
           errorWidget: (_, _, _) => fallback,
         );
 }

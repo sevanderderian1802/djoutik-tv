@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/metadata_collector.dart';
 import '../data/net/http_gateway.dart';
 import '../data/people_photos.dart';
+import '../data/wikidata.dart';
+import '../domain/trailer_match.dart';
 import '../data/recommender.dart';
 import '../data/tmdb/tmdb_api.dart';
 import '../domain/genres.dart';
@@ -282,6 +284,46 @@ final trailerProvider = FutureProvider.autoDispose
         return (available: !gone, title: null);
       } on FormatException {
         return (available: true, title: null);
+      }
+    });
+
+final checkedTrailerProvider = FutureProvider.autoDispose
+    .family<String?, ({String item, String video})>((ref, key) async {
+      final trailer = await ref.watch(trailerProvider(key.video).future);
+      final title = trailer.title;
+      final source = ref.watch(sourceProvider);
+      if (!trailer.available || title == null || source == null) return null;
+      final library = ref.watch(libraryProvider);
+      final split = key.item.indexOf(':');
+      final kind = MediaKind.values.byName(key.item.substring(0, split));
+      final item = library.title(
+        source.id,
+        kind,
+        key.item.substring(split + 1),
+      );
+      if (item == null) return null;
+      if (trailerMatches(title, [
+        item.cleanTitle,
+        for (final v in library.versions(source.id, kind, item.groupId))
+          v.cleanTitle,
+      ])) {
+        return title;
+      }
+      final tmdb = (await ref.watch(artworkProvider(key.item).future))?.title;
+      if (tmdb != null &&
+          trailerMatches(title, [tmdb.title, tmdb.originalTitle])) {
+        return title;
+      }
+      try {
+        final known = await Wikidata(
+          ref.watch(gatewayProvider),
+          library,
+        ).find(item);
+        return trailerMatches(title, known.names) ? title : null;
+      } on SourceException {
+        return null;
+      } on FormatException {
+        return null;
       }
     });
 

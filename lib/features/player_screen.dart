@@ -16,6 +16,7 @@ import '../domain/models.dart';
 import '../player/media_kit_engine.dart';
 import '../player/player_engine.dart';
 import 'actions.dart';
+import 'episode_image.dart';
 
 class PlayRequest {
   const PlayRequest({
@@ -139,11 +140,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   Future<void> _open() async {
     final request = _request;
     _tracksApplied = _ending = true;
-    await _engine.open(
-      request.url,
-      start: request.start,
-      live: request.isLive,
-    );
+    await _engine.open(request.url, start: request.start, live: request.isLive);
     if (!mounted || _request != request) return;
     _tracksApplied = _ending = false;
     _onState();
@@ -634,6 +631,23 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
               style: const TextStyle(color: Palette.muted),
             ),
             const SizedBox(height: 8),
+            if (MediaQuery.sizeOf(context).height >= 340 * context.textGrowth)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: SizedBox(
+                    width: 224,
+                    height: 126,
+                    child: EpisodeImage(
+                      series: _request.item,
+                      season: next.season,
+                      number: next.number,
+                      image: next.image,
+                    ),
+                  ),
+                ),
+              ),
             Text(
               '${episodeLabel(context, next.season, next.number)}  ${next.title}',
               style: Theme.of(context).textTheme.titleLarge,

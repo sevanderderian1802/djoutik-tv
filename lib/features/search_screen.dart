@@ -10,6 +10,7 @@ import '../data/net/http_gateway.dart';
 import '../data/tmdb/tmdb_api.dart';
 import '../domain/models.dart';
 import 'actions.dart';
+import 'episode_image.dart';
 import 'browse.dart';
 import 'people.dart';
 import 'home_screen.dart';
@@ -347,6 +348,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       SectionTitle(context.tr('Episodes', 'Épisodes')),
                       for (final e in _episodes)
                         ListTile(
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: SizedBox(
+                              width: 96,
+                              height: 54,
+                              child: EpisodeImage(
+                                series: e.series,
+                                season: e.episode.season,
+                                number: e.episode.number,
+                                image: e.episode.image,
+                              ),
+                            ),
+                          ),
                           title: Text(e.episode.title),
                           subtitle: Text(
                             '${e.series.cleanTitle} · ${episodeLabel(context, e.episode.season, e.episode.number)}',
