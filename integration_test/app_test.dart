@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:background_downloader/background_downloader.dart';
 import 'package:djoutik_tv/core/state.dart';
 import 'package:djoutik_tv/core/sync.dart';
 import 'package:djoutik_tv/data/downloads/download_manager.dart';
@@ -278,6 +279,11 @@ void main() {
           .read(downloadsProvider.notifier)
           .remove(downloads.single.id);
       expect(file.existsSync(), isFalse);
+      await tester.pump(const Duration(seconds: 3));
+      expect(
+        (await FileDownloader().database.allRecords()).map((r) => r.status),
+        isEmpty,
+      );
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );

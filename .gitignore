@@ -48,3 +48,14 @@ app.*.map.json
 /config/private.json
 /docs/ANALYSIS.md
 /docs/PLAN.md
+
+# Secrets
+.env
+.env.*
+*.env
+*.pem
+*.p12
+*.jks
+*.keystore
+key.properties
+/build/symbols/

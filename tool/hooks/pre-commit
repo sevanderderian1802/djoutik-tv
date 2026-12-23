@@ -1,0 +1,20 @@
+#!/bin/sh
+cd "$(git rev-parse --show-toplevel)" || exit 1
+names=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env(\.|$)|\.env$|config/private\.json$|\.(pem|p12|jks|keystore)$|(^|/)key\.properties$')
+if [ -n "$names" ]; then
+  echo "Commit blocked, private files: $names" >&2
+  exit 1
+fi
+added=$(git diff --cached -U0 | grep '^+')
+if printf '%s' "$added" | grep -qE 'sb_(secret|publishable)_[A-Za-z0-9]{10,}|BEGIN [A-Z ]*PRIVATE KEY|service_role.{0,5}eyJ'; then
+  echo "Commit blocked: it contains a key." >&2
+  exit 1
+fi
+if [ -f config/private.json ]; then
+  for value in $(sed -nE 's/^ *"[A-Z_]+": *"([^"]+)".*/\1/p' config/private.json); do
+    if printf '%s' "$added" | grep -qF -- "$value"; then
+      echo "Commit blocked: it contains a value from config/private.json." >&2
+      exit 1
+    fi
+  done
+fi

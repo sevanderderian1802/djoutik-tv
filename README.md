@@ -14,12 +14,20 @@ subscription. No playlists, channels or videos are included.
 Requires Flutter 3.44.8.
 
 1. For sync, create a Supabase project and run
-   `supabase/migrations/0001_sync.sql` in its SQL editor.
+   the files in `supabase/migrations/` in order in its SQL editor.
 2. Copy `config/example.json` to `config/private.json` and enter your project
    address and publishable key. Never use the secret key.
 3. Run `tool/build.sh android` or `tool/build.sh mac`.
 
 Without `config/private.json`, `flutter run` works and sync is turned off.
+
+## Privacy
+
+- Playlist logins stay in the device's secure storage and are never synced.
+- Synced data is encrypted on the device with AES-256-GCM. The server only
+  stores unreadable records and refuses direct access to its table.
+- `git config core.hooksPath tool/hooks` blocks commits that contain private
+  settings.
 
 ## Test
 
