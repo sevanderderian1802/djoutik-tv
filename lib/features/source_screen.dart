@@ -2,14 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/brand.dart';
+import '../core/platform.dart';
 import '../core/state.dart';
 import '../core/ui.dart';
+import '../data/sync/sync_cipher.dart';
 import '../data/catalog_importer.dart';
 import '../data/net/http_gateway.dart';
 import '../domain/models.dart';
 
 class SourceScreen extends ConsumerStatefulWidget {
-  const SourceScreen({this.source, this.first = false, super.key});
+  const SourceScreen({
+    this.source,
+    this.first = false,
+    this.assign = false,
+    super.key,
+  });
+
+  final bool assign;
 
   final PlaylistSource? source;
   final bool first;
@@ -26,7 +35,7 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
   late final _pass = TextEditingController(text: widget.source?.password);
   late final _url = TextEditingController(text: widget.source?.m3uUrl);
   late final _epg = TextEditingController(text: widget.source?.epgUrl);
-  bool _visible = false;
+  bool _visible = PlatformBridge.isTv;
   String? _problem;
   String? _detail;
 
@@ -87,8 +96,8 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
 
   Future<void> _submit() async {
     _spreadLink();
-    final source = _build();
-    if (source == null) {
+    final entered = _build();
+    if (entered == null) {
       setState(
         () => _problem = _type == SourceType.xtream
             ? context.tr(
@@ -102,6 +111,11 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
       );
       return;
     }
+    final key = SyncCipher.sourceKey(entered);
+    final known = widget.source == null
+        ? ref.read(sourcesProvider).withKey(key)
+        : null;
+    final source = known == null ? entered : entered.withId(known.id);
     FocusScope.of(context).unfocus();
     setState(() => _problem = _detail = null);
     await ref.read(refreshProvider.notifier).refresh(source);
@@ -119,6 +133,11 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
       return;
     }
     await ref.read(sourcesProvider.notifier).save(source);
+    if (!mounted) return;
+    final profile = ref.read(profileProvider);
+    if (widget.assign && profile != null) {
+      ref.read(profileProvider.notifier).assign(profile, key);
+    }
     if (mounted && !widget.first) Navigator.pop(context);
   }
 
@@ -139,12 +158,13 @@ class _SourceScreenState extends ConsumerState<SourceScreen> {
         enabled: !busy,
         obscureText: secret && !_visible,
         keyboardType: keyboard,
+        textInputAction: TextInputAction.next,
         autocorrect: false,
         enableSuggestions: false,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
-          suffixIcon: secret
+          suffixIcon: secret && !PlatformBridge.isTv
               ? IconButton(
                   tooltip: context.tr('Show password', 'Afficher'),
                   onPressed: () => setState(() => _visible = !_visible),

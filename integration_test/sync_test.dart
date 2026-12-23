@@ -26,15 +26,41 @@ void main() {
         groupId: 'heat|1995',
       );
       phone
-        ..saveProfile(const Profile(id: 'p1', name: 'Test', color: 1))
+        ..saveProfile(
+          const Profile(id: 'p1', name: 'Test', color: 1, source: 'a'),
+        )
         ..setMyList('p1', film, true);
-      await SyncEngine(phone.sync, remote, cipher).run(mayMerge: true);
-      await SyncEngine(mac.sync, remote, cipher).run(mayMerge: true);
+      await SyncEngine(
+        phone.sync,
+        remote,
+        cipher,
+        source: 'a',
+        shared: true,
+      ).run(mayMerge: true);
+      await SyncEngine(
+        mac.sync,
+        remote,
+        cipher,
+        source: 'a',
+        shared: true,
+      ).run(mayMerge: true);
       expect(mac.profiles().single.name, 'Test');
       expect(mac.inMyList('p1', film), isTrue);
       mac.setMyList('p1', film, false);
-      await SyncEngine(mac.sync, remote, cipher).run(mayMerge: true);
-      await SyncEngine(phone.sync, remote, cipher).run(mayMerge: true);
+      await SyncEngine(
+        mac.sync,
+        remote,
+        cipher,
+        source: 'a',
+        shared: true,
+      ).run(mayMerge: true);
+      await SyncEngine(
+        phone.sync,
+        remote,
+        cipher,
+        source: 'a',
+        shared: true,
+      ).run(mayMerge: true);
       expect(phone.inMyList('p1', film), isFalse);
     } finally {
       await remote.forget(cipher.space);

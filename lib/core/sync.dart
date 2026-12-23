@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/sync/sync_cipher.dart';
 import '../data/sync/sync_engine.dart';
 import '../data/sync/sync_remote.dart';
+import '../data/sync/sync_store.dart';
 import '../domain/models.dart';
 import 'state.dart';
 
@@ -32,7 +33,7 @@ class SyncController extends Notifier<SyncState> with WidgetsBindingObserver {
   Future<void>? _running;
   Timer? _timer;
   DateTime? _tried;
-  (String, SyncCipher)? _cipher;
+  final _ciphers = <String, SyncCipher>{};
 
   @override
   SyncState build() {
@@ -72,12 +73,25 @@ class SyncController extends Notifier<SyncState> with WidgetsBindingObserver {
         ? _retryEvery
         : DateTime.now().difference(_tried!);
     if (since >= (state.failed ? _retryEvery : _refreshEvery) ||
-        (!state.failed && ref.read(libraryProvider).sync.hasChanges)) {
+        (!state.failed && _hasChanges)) {
       unawaited(sync());
     }
   }
 
-  PlaylistSource? _source() {
+  bool get _hasChanges {
+    final store = ref.read(libraryProvider).sync;
+    final main = _main();
+    return ref
+        .read(sourcesProvider)
+        .all
+        .any(
+          (s) => store.hasChanges(
+            SyncScope('', SyncCipher.sourceKey(s), shared: s.id == main?.id),
+          ),
+        );
+  }
+
+  PlaylistSource? _main() {
     final preferences = ref.read(bootProvider).preferences;
     final all = ref.read(sourcesProvider);
     final chosen =
@@ -96,29 +110,43 @@ class SyncController extends Notifier<SyncState> with WidgetsBindingObserver {
 
   Future<void> _sync() async {
     final remote = ref.read(syncRemoteProvider);
-    final source = _source();
-    final identity = source == null ? null : SyncCipher.identity(source);
-    if (remote == null || identity == null) {
+    final main = _main();
+    if (remote == null || main == null) {
       state = const SyncState();
       return;
     }
     _tried = DateTime.now();
     state = SyncState(busy: true, last: state.last, failed: state.failed);
-    try {
-      if (_cipher?.$1 != identity) {
-        _cipher = (identity, await SyncCipher.derive(identity));
+    final sources = [
+      main,
+      for (final s in ref.read(sourcesProvider).all)
+        if (s.id != main.id) s,
+    ];
+    final outcome = SyncOutcome();
+    var failed = false;
+    for (final source in sources) {
+      final identity = SyncCipher.identity(source);
+      if (identity == null) continue;
+      try {
+        final result = await SyncEngine(
+          ref.read(libraryProvider).sync,
+          remote,
+          _ciphers[identity] ??= await SyncCipher.derive(identity),
+          source: SyncCipher.sourceKey(source),
+          shared: source.id == main.id,
+        ).run(mayMerge: !Playback.active);
+        outcome.touched.addAll(result.touched);
+        outcome.moved.addAll(result.moved);
+      } on SyncUnavailable catch (e) {
+        debugPrint('$e');
+        failed = true;
       }
-      final outcome = await SyncEngine(
-        ref.read(libraryProvider).sync,
-        remote,
-        _cipher!.$2,
-      ).run(mayMerge: !Playback.active);
-      _refresh(outcome);
-      state = SyncState(last: DateTime.now());
-    } on SyncUnavailable catch (e) {
-      debugPrint('$e');
-      state = SyncState(last: state.last, failed: true);
     }
+    _refresh(outcome);
+    state = SyncState(
+      last: failed ? state.last : DateTime.now(),
+      failed: failed,
+    );
   }
 
   void _refresh(SyncOutcome outcome) {
@@ -139,14 +167,19 @@ class SyncController extends Notifier<SyncState> with WidgetsBindingObserver {
     String name(Profile p) => p.name.trim().toLowerCase();
     final match =
         all.where((p) => p.id == current.id).firstOrNull ??
-        all.where((p) => name(p) == name(current)).firstOrNull;
+        all
+            .where(
+              (p) => p.source == current.source && name(p) == name(current),
+            )
+            .firstOrNull;
     if (match != null && match.id != current.id) {
       library.sync.moveProfile(current.id, match.id);
     }
     if (match == null ||
         match.id != current.id ||
         match.name != current.name ||
-        match.color != current.color) {
+        match.color != current.color ||
+        match.source != current.source) {
       ref.read(profileProvider.notifier).choose(match);
     }
   }

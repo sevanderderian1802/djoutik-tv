@@ -7,6 +7,7 @@ import '../core/state.dart';
 import '../core/suggestions.dart';
 import '../core/sync.dart';
 import '../core/ui.dart';
+import '../data/sync/sync_cipher.dart';
 import '../data/net/http_gateway.dart';
 import '../domain/models.dart';
 import 'profiles_screen.dart';
@@ -88,11 +89,20 @@ class SettingsScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(context.tr('Settings', 'Réglages'))),
       body: ListView(
         children: [
-          SectionTitle(context.tr('Playlists', 'Playlists')),
+          SectionTitle(
+            context.tr(
+              'Source for ${ref.watch(profileProvider)?.name ?? ''}',
+              'Source de ${ref.watch(profileProvider)?.name ?? ''}',
+            ),
+          ),
           for (final source in sources.all)
             _SourceTile(
               source: source,
-              active: source.id == sources.active?.id,
+              active: source.id == ref.watch(sourceProvider)?.id,
+              users: [
+                for (final p in ref.watch(profilesProvider))
+                  if (p.source == SyncCipher.sourceKey(source)) p.name,
+              ],
               onEdit: () => open(SourceScreen(source: source)),
             ),
           ListTile(
@@ -330,11 +340,13 @@ class _SourceTile extends ConsumerWidget {
   const _SourceTile({
     required this.source,
     required this.active,
+    required this.users,
     required this.onEdit,
   });
 
   final PlaylistSource source;
   final bool active;
+  final List<String> users;
   final VoidCallback onEdit;
 
   @override
@@ -350,6 +362,15 @@ class _SourceTile extends ConsumerWidget {
       title: Text(source.name),
       subtitle: Text(
         [
+          users.isEmpty
+              ? context.tr(
+                  'Not used by any profile',
+                  'Utilisée par aucun profil',
+                )
+              : context.tr(
+                  'Used by ${users.join(', ')}',
+                  'Utilisée par ${users.join(', ')}',
+                ),
           context.tr(
             '${count(MediaKind.movie)} movies · ${count(MediaKind.series)} shows · ${count(MediaKind.channel)} channels',
             '${count(MediaKind.movie)} films · ${count(MediaKind.series)} séries · ${count(MediaKind.channel)} chaînes',
@@ -364,11 +385,12 @@ class _SourceTile extends ConsumerWidget {
       ),
       onTap: active
           ? null
-          : () async {
-              await ref.read(sourcesProvider.notifier).activate(source.id);
-              ref.read(catalogRevisionProvider.notifier).bump();
-              await ref.read(refreshProvider.notifier).refreshIfStale();
-            },
+          : () => ref
+                .read(profileProvider.notifier)
+                .assign(
+                  ref.read(profileProvider)!,
+                  SyncCipher.sourceKey(source),
+                ),
       trailing: PopupMenuButton<String>(
         onSelected: (v) => v == 'edit' ? onEdit() : _remove(context, ref),
         itemBuilder: (context) => [
@@ -395,8 +417,8 @@ class _SourceTile extends ConsumerWidget {
         ),
         content: Text(
           context.tr(
-            'You will need to type the login again to add it back.',
-            'Il faudra ressaisir les identifiants pour la remettre.',
+            'Profiles using it keep their history but will ask for a source. You will need to type the login again to add it back.',
+            'Les profils qui l’utilisent gardent leur historique mais demanderont une source. Il faudra ressaisir les identifiants pour la remettre.',
           ),
         ),
         actions: [

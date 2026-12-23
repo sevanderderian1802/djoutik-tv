@@ -38,8 +38,8 @@ class DownloadsScreen extends ConsumerWidget {
               icon: Icons.download_for_offline_outlined,
               title: context.tr('Nothing downloaded', 'Aucun téléchargement'),
               body: context.tr(
-                'Touch Download on a movie or an episode to watch it later without internet.',
-                'Touchez Télécharger sur un film ou un épisode pour le regarder plus tard sans internet.',
+                'Choose Download on a movie or an episode to watch it later without internet.',
+                'Choisissez Télécharger sur un film ou un épisode pour le regarder plus tard sans internet.',
               ),
             )
           : ListView.builder(
@@ -61,7 +61,7 @@ class _Tile extends ConsumerWidget {
       '${(entry.progress * 100).round()} %${entry.size == null ? '' : ' · ${formatSize(entry.size!)}'}',
     'paused' => context.tr('Paused', 'En pause'),
     'failed' => context.tr(
-      'Failed. Touch to try again from its page.',
+      'Failed. Select to try again from its page.',
       'Échec. Relancez depuis sa fiche.',
     ),
     'missing' => context.tr(

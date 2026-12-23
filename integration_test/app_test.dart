@@ -29,6 +29,7 @@ class MemorySecrets implements SecretStore {
       value == null ? _values.remove(key) : _values[key] = value;
 }
 
+const profilesOnly = bool.fromEnvironment('PROFILES_ONLY');
 late PlayerEngine engine;
 
 PlayerSnapshot get playing => engine.state.value;
@@ -50,6 +51,7 @@ void main() {
         report?.call(details);
       };
       addTearDown(() => FlutterError.onError = report);
+      bool shown(Finder f) => f.evaluate().isNotEmpty;
       Future<void> until(
         String what,
         bool Function() ready, {
@@ -57,13 +59,19 @@ void main() {
       }) async {
         final end = DateTime.now().add(Duration(seconds: seconds));
         while (!ready()) {
-          if (DateTime.now().isAfter(end)) fail('Timed out: $what');
+          if (DateTime.now().isAfter(end)) {
+            fail(
+              'Timed out: $what. Player open: ${shown(find.byType(PlayerScreen))}, '
+              'playing: ${playing.playing}, at ${playing.position} of '
+              '${playing.duration}, buffering: ${playing.buffering}, '
+              'completed: ${playing.completed}, error: ${playing.error}',
+            );
+          }
           await tester.pump(const Duration(milliseconds: 100));
         }
         debugPrint('STEP ok: $what');
       }
 
-      bool shown(Finder f) => f.evaluate().isNotEmpty;
       Future<void> reach(Finder f, String what) async {
         final patience = DateTime.now().add(const Duration(seconds: 4));
         final end = DateTime.now().add(const Duration(seconds: 25));
@@ -112,6 +120,18 @@ void main() {
         }
       }
 
+      Future<void> switchProfile() async {
+        final avatar = find.byTooltip('Switch profile');
+        for (var i = 0; i < 9 && !shown(avatar.hitTestable()); i++) {
+          await tester.dragFrom(
+            tester.getCenter(find.byType(CustomScrollView).hitTestable().first),
+            const Offset(0, 300),
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+        await tap(avatar, 'switch profile');
+      }
+
       Future<void> leave() async {
         await controls();
         await tap(find.byTooltip('Back'), 'leave player');
@@ -157,128 +177,177 @@ void main() {
       await tapText('Test');
       await see('What do you like?');
 
-      await tapText('Search');
-      await tester.enterText(find.byType(TextField), 'big buk buny');
-      await until(
-        'typo still finds the movie',
-        () => shown(find.text('Big Buck Bunny').hitTestable()),
-      );
-      await tapText('Big Buck Bunny');
-      await tapText('Play');
-      await plays('movie');
-      expect(playing.audio.length, 2);
-      expect(playing.subtitles.length, 2);
-      await controls();
-      await tapText('Audio & subtitles');
-      await tapText('French · Français');
-      await until(
-        'French audio selected',
-        () => playing.audioId == playing.audio.last.id,
-      );
-      await tester.tapAt(const Offset(10, 10));
-      await tester.pump(const Duration(milliseconds: 600));
-      await engine.seek(const Duration(seconds: 60));
-      await until(
-        'seek to one minute',
-        () =>
-            playing.position > const Duration(seconds: 61) &&
-            playing.position < const Duration(seconds: 80),
-      );
-      await leave();
-      await see('Resume');
-      await tapText('Resume');
-      await until(
-        'resumes near one minute',
-        () => playing.playing && playing.position > const Duration(seconds: 58),
-      );
-      await until(
-        'French remembered',
-        () => playing.audioId == playing.audio.last.id,
-      );
-      await leave();
-
-      await tapText('Download');
-      if (Platform.isAndroid) {
-        debugPrint('STEP notification prompt may be showing');
-      }
-      await until(
-        'download completes',
-        () => container.read(downloadsProvider).any((d) => d.complete),
-        seconds: 90,
-      );
-      final file = File(container.read(downloadsProvider).first.path);
-      expect(file.lengthSync(), greaterThan(30000000));
-      await tester.pageBack();
-      await tester.pump(const Duration(milliseconds: 600));
-
-      await tapText('Home');
-      await see('Continue watching');
-      for (var i = 0; i < 6; i++) {
-        await tester.dragFrom(
-          tester.getCenter(find.byType(CustomScrollView).hitTestable().first),
-          const Offset(0, -300),
+      if (!profilesOnly) {
+        await tapText('Search');
+        await tester.enterText(find.byType(TextField), 'big buk buny');
+        await until(
+          'typo still finds the movie',
+          () => shown(find.text('Big Buck Bunny').hitTestable()),
         );
-        await tester.pump(const Duration(milliseconds: 300));
-      }
-      for (var i = 0; i < 9; i++) {
-        await tester.dragFrom(
-          tester.getCenter(find.byType(CustomScrollView).hitTestable().first),
-          const Offset(0, 300),
+        await tapText('Big Buck Bunny');
+        await tapText('Play');
+        await plays('movie');
+        expect(playing.audio.length, 2);
+        expect(playing.subtitles.length, 2);
+        await controls();
+        await tapText('Audio & subtitles');
+        await tapText('French · Français');
+        await until(
+          'French audio selected',
+          () => playing.audioId == playing.audio.last.id,
         );
-        await tester.pump(const Duration(milliseconds: 300));
+        await tester.tapAt(const Offset(10, 10));
+        await tester.pump(const Duration(milliseconds: 600));
+        await engine.seek(const Duration(seconds: 60));
+        await until(
+          'seek to one minute',
+          () =>
+              playing.position > const Duration(seconds: 61) &&
+              playing.position < const Duration(seconds: 80),
+        );
+        await leave();
+        await see('Resume');
+        await tapText('Resume');
+        await until(
+          'resumes near one minute',
+          () =>
+              playing.playing && playing.position > const Duration(seconds: 58),
+        );
+        await until(
+          'French remembered',
+          () => playing.audioId == playing.audio.last.id,
+        );
+        await leave();
+
+        await tapText('Download');
+        if (Platform.isAndroid) {
+          debugPrint('STEP notification prompt may be showing');
+        }
+        await until(
+          'download completes',
+          () => container.read(downloadsProvider).any((d) => d.complete),
+          seconds: 90,
+        );
+        final file = File(container.read(downloadsProvider).first.path);
+        expect(file.lengthSync(), greaterThan(30000000));
+        await tester.pageBack();
+        await tester.pump(const Duration(milliseconds: 600));
+
+        await tapText('Home');
+        await see('Continue watching');
+        for (var i = 0; i < 6; i++) {
+          await tester.dragFrom(
+            tester.getCenter(find.byType(CustomScrollView).hitTestable().first),
+            const Offset(0, -300),
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+        for (var i = 0; i < 9; i++) {
+          await tester.dragFrom(
+            tester.getCenter(find.byType(CustomScrollView).hitTestable().first),
+            const Offset(0, 300),
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+        }
+        await tapText('TV shows');
+        await until('see poster', () => shown(find.text('Pioneer One')));
+        await tester.tapAt(tester.getCenter(find.text('Pioneer One').first));
+        await tester.pump(const Duration(milliseconds: 600));
+        await tap(find.textContaining('Play S1 E1'), 'play first episode');
+        await plays('episode 1');
+        await engine.seek(playing.duration - const Duration(seconds: 4));
+        await until(
+          'countdown to next episode',
+          () => shown(find.textContaining('Next episode in')),
+        );
+        await tapText('Play now');
+        await until(
+          'episode 2 opens',
+          () => shown(find.textContaining('S1 E2')),
+        );
+        await until(
+          'episode 2 plays',
+          () =>
+              playing.playing &&
+              playing.position > const Duration(milliseconds: 500) &&
+              playing.position < const Duration(seconds: 30),
+        );
+        await leave();
+        await see('Cast');
+        await see('James Rich');
+        await tester.dragUntilVisible(
+          find.text('Season 1').hitTestable(),
+          find.byType(CustomScrollView).last,
+          const Offset(0, -250),
+        );
+        await see('Season 1');
+        await see('More Like This');
+        await tester.pageBack();
+        await tester.pump(const Duration(milliseconds: 600));
+
+        await tapText('Live');
+        await tap(find.byTooltip('Add favorite'), 'favorite a channel');
+        await tapText('TF1');
+        await until(
+          'channel plays',
+          () =>
+              playing.playing && playing.position > const Duration(seconds: 1),
+        );
+        await leave();
+
+        final downloads = container.read(downloadsProvider);
+        expect(downloads.single.kind, MediaKind.movie);
+        await tapText('Downloads');
+        await tapText('Big Buck Bunny');
+        await plays('downloaded file');
+        await leave();
+        await container
+            .read(downloadsProvider.notifier)
+            .remove(downloads.single.id);
+        expect(file.existsSync(), isFalse);
+        await tapText('Home');
       }
-      await tapText('TV shows');
-      await until('see poster', () => shown(find.text('Pioneer One')));
-      await tester.tapAt(tester.getCenter(find.text('Pioneer One').first));
-      await tester.pump(const Duration(milliseconds: 600));
-      await tap(find.textContaining('Play S1 E1'), 'play first episode');
-      await plays('episode 1');
-      await engine.seek(playing.duration - const Duration(seconds: 4));
-      await until(
-        'countdown to next episode',
-        () => shown(find.textContaining('Next episode in')),
-      );
-      await tapText('Play now');
-      await until(
-        'episode 2 plays',
-        () =>
-            shown(find.textContaining('S1 E2')) &&
-            playing.playing &&
-            playing.position > const Duration(milliseconds: 500) &&
-            playing.position < const Duration(seconds: 30),
-      );
-      await leave();
-      await see('Cast');
-      await see('James Rich');
-      await tester.dragUntilVisible(
-        find.text('Season 1').hitTestable(),
-        find.byType(CustomScrollView).last,
-        const Offset(0, -250),
-      );
-      await see('Season 1');
-      await see('More Like This');
-      await tester.pageBack();
-      await tester.pump(const Duration(milliseconds: 600));
 
-      await tapText('Live');
-      await tap(find.byTooltip('Add favorite'), 'favorite a channel');
-      await tapText('TF1');
-      await until(
-        'channel plays',
-        () => playing.playing && playing.position > const Duration(seconds: 1),
-      );
-      await leave();
+      await switchProfile();
+      await tapText('Add profile');
+      await see('None for now');
+      await tester.enterText(find.byType(TextField).hitTestable(), 'Guest');
+      await tapText('Save');
+      await tapText('Guest');
+      await see('Which source should Guest use?');
+      await tapText('10.0.2.2');
+      await see('What do you like?');
+      expect(find.text('Continue watching'), findsNothing);
 
-      final downloads = container.read(downloadsProvider);
-      expect(downloads.single.kind, MediaKind.movie);
-      await tapText('Downloads');
-      await tapText('Big Buck Bunny');
-      await plays('downloaded file');
-      await leave();
-      await container
-          .read(downloadsProvider.notifier)
-          .remove(downloads.single.id);
-      expect(file.existsSync(), isFalse);
+      await switchProfile();
+      await tapText('Add profile');
+      await tester.enterText(find.byType(TextField).hitTestable(), 'Other');
+      await tapText('Save');
+      await tapText('Other');
+      await tapText('Add a source');
+      await see('M3U link');
+      final other = find.byType(TextField);
+      await tester.enterText(other.at(0), server);
+      await tester.enterText(other.at(1), 'demo2');
+      await tester.enterText(other.at(2), 's3cret');
+      await tapText('Add playlist');
+      await see('What do you like?');
+      Future<List<String>> films() async {
+        final id = container.read(sourceProvider)!.id;
+        return [
+          for (final i
+              in container.read(libraryProvider).titles(id, MediaKind.movie))
+            i.cleanTitle,
+        ];
+      }
+
+      expect(await films(), ['Second Source Film']);
+      expect(container.read(sourcesProvider).all, hasLength(2));
+      await switchProfile();
+      await tapText('Test');
+      if (!profilesOnly) await see('Continue watching');
+      expect(await films(), contains('Big Buck Bunny'));
+      expect(await films(), isNot(contains('Second Source Film')));
       await tester.pump(const Duration(seconds: 3));
       expect(
         (await FileDownloader().database.allRecords()).map((r) => r.status),

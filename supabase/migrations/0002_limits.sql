@@ -4,7 +4,7 @@ declare
   used record;
 begin
   perform pg_advisory_xact_lock(hashtextextended('djoutik sync limits', 0));
-  if (select count(distinct r.space) from public.sync_records r) > 5 then
+  if (select count(distinct r.space) from public.sync_records r) > 10 then
     raise exception 'too many accounts';
   end if;
   for used in
@@ -13,7 +13,7 @@ begin
     where r.space in (select distinct w.space from written w)
     group by r.space
   loop
-    if used.records > 20000 or used.size > 40000000 then
+    if used.records > 20000 or used.size > 30000000 then
       raise exception 'account full';
     end if;
   end loop;

@@ -508,21 +508,40 @@ class Library {
   void clearCache() => _db.execute('DELETE FROM cache');
 
   List<Profile> profiles() => _db
-      .select('SELECT * FROM profiles ORDER BY ord')
+      .select(
+        'SELECT p.*, s.source FROM profiles p '
+        'LEFT JOIN profile_source s ON s.profile_id = p.id ORDER BY p.ord',
+      )
       .map(
         (r) => Profile(
           id: r['id'] as String,
           name: r['name'] as String,
           color: r['color'] as int,
+          source: r['source'] as String?,
         ),
       )
       .toList();
 
-  void saveProfile(Profile p) => _db.execute(
-    'INSERT INTO profiles VALUES(?,?,?,(SELECT coalesce(max(ord),0)+1 FROM profiles)) '
-    'ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color',
-    [p.id, p.name, p.color],
-  );
+  void saveProfile(Profile p) {
+    if (p.source case final source?) sync.own(p.id, source);
+    _db.execute(
+      'INSERT INTO profiles VALUES(?,?,?,(SELECT coalesce(max(ord),0)+1 FROM profiles)) '
+      'ON CONFLICT(id) DO UPDATE SET name = excluded.name, color = excluded.color',
+      [p.id, p.name, p.color],
+    );
+  }
+
+  Profile giveSource(Profile p, String source) {
+    final next = Profile(
+      id: p.source == null || p.source == source ? p.id : newId(),
+      name: p.name,
+      color: p.color,
+      source: source,
+    );
+    saveProfile(next);
+    if (next.id != p.id) sync.replaceProfile(p.id, next.id);
+    return next;
+  }
 
   void deleteProfile(String id) {
     for (final table in [

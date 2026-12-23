@@ -309,6 +309,6 @@ void main() {
     addTearDown(library.close);
     expect(library.profiles().single.name, 'Me');
     expect(library.syncState('s').refreshed, isNull);
-    expect(openDatabase(path).userVersion, 3);
+    expect(openDatabase(path).userVersion, 4);
   });
 }

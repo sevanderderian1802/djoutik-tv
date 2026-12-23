@@ -33,6 +33,11 @@ class SyncCipher {
     return url.isEmpty ? null : jsonEncode(['link', url]);
   }
 
+  static String sourceKey(PlaylistSource s) => hash.sha256
+      .convert(utf8.encode('djoutik-tv source v1 ${identity(s) ?? s.id}'))
+      .toString()
+      .substring(0, 32);
+
   static Future<SyncCipher> derive(String identity) => Isolate.run(() async {
     final secret =
         await const DartArgon2id(

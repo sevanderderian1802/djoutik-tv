@@ -77,6 +77,7 @@ class _DjoutikAppState extends ConsumerState<DjoutikApp>
     final hasSource = ref.watch(
       sourcesProvider.select((s) => s.all.isNotEmpty),
     );
+    final hasProfile = ref.watch(profilesProvider.select((p) => p.isNotEmpty));
     if (hasSource) ref.listen(syncProvider, (_, _) {});
     return Language(
       code: code,
@@ -92,7 +93,7 @@ class _DjoutikAppState extends ConsumerState<DjoutikApp>
         supportedLocales: const [Locale('en'), Locale('fr')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Intro(
-          child: hasSource
+          child: hasSource || hasProfile
               ? const ProfileGate(child: Shell())
               : const SourceScreen(first: true),
         ),
@@ -112,6 +113,7 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   int _tab = 0;
   final _visited = {0};
   final _content = GlobalKey();
+  final _menu = FocusNode(canRequestFocus: false, skipTraversal: true);
   bool _offline = false;
   StreamSubscription<List<ConnectivityResult>>? _connectivity;
 
@@ -125,6 +127,11 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(ref.read(refreshProvider.notifier).refreshIfStale());
+      ref.listenManual(sourceProvider, (before, now) {
+        if (now == null || before?.id == now.id) return;
+        ref.read(catalogRevisionProvider.notifier).bump();
+        unawaited(ref.read(refreshProvider.notifier).refreshIfStale());
+      });
       ref.listenManual(collectorProvider, (_, _) {});
       unawaited(
         ref
@@ -155,6 +162,7 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _connectivity?.cancel();
+    _menu.dispose();
     super.dispose();
   }
 
@@ -185,21 +193,24 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
           children: [
             MediaQuery.withClampedTextScaling(
               maxScaleFactor: 1.3,
-              child: NavigationRail(
-                scrollable: true,
-                selectedIndex: _tab,
-                onDestinationSelected: _go,
-                labelType: NavigationRailLabelType.all,
-                groupAlignment: 0,
-                destinations: [
-                  for (final (icon, selected, label) in tabs)
-                    NavigationRailDestination(
-                      icon: Icon(icon),
-                      selectedIcon: Icon(selected),
-                      label: Text(label),
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                    ),
-                ],
+              child: Focus(
+                focusNode: _menu,
+                child: NavigationRail(
+                  scrollable: true,
+                  selectedIndex: _tab,
+                  onDestinationSelected: _go,
+                  labelType: NavigationRailLabelType.all,
+                  groupAlignment: 0,
+                  destinations: [
+                    for (final (icon, selected, label) in tabs)
+                      NavigationRailDestination(
+                        icon: Icon(icon),
+                        selectedIcon: Icon(selected),
+                        label: Text(label),
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                      ),
+                  ],
+                ),
               ),
             ),
             Expanded(
@@ -238,8 +249,10 @@ class _ShellState extends ConsumerState<Shell> with WidgetsBindingObserver {
     },
     child: _frame(
       context,
-      KeyedSubtree(
+      VerticalFocusArea(
         key: _content,
+        onLeave: () =>
+            _menu.traversalDescendants.elementAtOrNull(_tab)?.requestFocus(),
         child: Column(
           children: [
             if (_offline)

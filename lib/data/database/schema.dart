@@ -2,7 +2,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../sync/sync_tables.dart';
 
-const _version = 3;
+const _version = 4;
 
 Database openDatabase(String path) {
   final db = sqlite3.open(path);
@@ -16,6 +16,7 @@ Database openDatabase(String path) {
       if (db.userVersion < 1) db.execute(_v1);
       if (db.userVersion < 2) db.execute(_v2);
       if (db.userVersion < 3) db.execute(syncSchema());
+      if (db.userVersion < 4) db.execute(_v4);
       db.userVersion = _version;
       db.execute('COMMIT');
     } catch (_) {
@@ -25,6 +26,11 @@ Database openDatabase(String path) {
   }
   return db;
 }
+
+const _v4 = '''
+CREATE TABLE profile_source(
+  profile_id TEXT PRIMARY KEY, source TEXT NOT NULL) WITHOUT ROWID;
+''';
 
 const _v1 = '''
 CREATE TABLE items(

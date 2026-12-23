@@ -60,8 +60,8 @@ class _LiveScreenState extends ConsumerState<LiveScreen> {
                 : context.tr('No channels here', 'Aucune chaîne ici'),
             body: selected == _favorites
                 ? context.tr(
-                    'Touch the star next to a channel to find it here.',
-                    'Touchez l’étoile à côté d’une chaîne pour la retrouver ici.',
+                    'Select the star next to a channel to find it here.',
+                    'Choisissez l’étoile à côté d’une chaîne pour la retrouver ici.',
                   )
                 : null,
           )

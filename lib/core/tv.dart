@@ -61,6 +61,74 @@ class TvFrame extends StatelessWidget {
   }
 }
 
+class VerticalFocusArea extends StatelessWidget {
+  const VerticalFocusArea({required this.child, this.onLeave, super.key});
+
+  final Widget child;
+  final VoidCallback? onLeave;
+
+  KeyEventResult _onLeft(FocusNode area) {
+    final from = FocusManager.instance.primaryFocus?.rect;
+    if (from == null || onLeave == null) return KeyEventResult.ignored;
+    final more = area.traversalDescendants.any(
+      (n) =>
+          n.rect.center.dx <= from.left &&
+          n.rect.top < from.bottom &&
+          n.rect.bottom > from.top,
+    );
+    if (more) return KeyEventResult.ignored;
+    onLeave!();
+    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _onKey(FocusNode area, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.arrowLeft) {
+      final focus = FocusManager.instance.primaryFocus;
+      final typing =
+          focus?.context?.findAncestorStateOfType<EditableTextState>() != null;
+      return typing ? KeyEventResult.ignored : _onLeft(area);
+    }
+    final up = event.logicalKey == LogicalKeyboardKey.arrowUp;
+    if (event is KeyUpEvent ||
+        !up && event.logicalKey != LogicalKeyboardKey.arrowDown) {
+      return KeyEventResult.ignored;
+    }
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus == null || focus.context == null) return KeyEventResult.ignored;
+    final from = focus.rect;
+    final next = [
+      for (final n in area.traversalDescendants)
+        if (n != focus &&
+            (up
+                ? n.rect.center.dy <= from.top
+                : n.rect.center.dy >= from.bottom))
+          n,
+    ];
+    if (next.any((n) => n.rect.left < from.right && n.rect.right > from.left)) {
+      return KeyEventResult.ignored;
+    }
+    if (next.isEmpty) return KeyEventResult.handled;
+    double distance(FocusNode n) =>
+        (n.rect.center.dy - from.center.dy).abs() * 4 +
+        (n.rect.center.dx - from.center.dx).abs();
+    final nearest = next.reduce((a, b) => distance(a) <= distance(b) ? a : b)
+      ..requestFocus();
+    Scrollable.ensureVisible(nearest.context!, alignment: 0.5);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => PlatformBridge.isTv
+      ? Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onKeyEvent: _onKey,
+          child: child,
+        )
+      : child;
+}
+
 class _FocusRing extends StatefulWidget {
   const _FocusRing();
 
@@ -89,6 +157,7 @@ class _FocusRingState extends State<_FocusRing>
     final box = node?.context?.findRenderObject();
     if (node == null ||
         node is FocusScopeNode ||
+        node.context?.findAncestorStateOfType<EditableTextState>() != null ||
         box is! RenderBox ||
         !box.attached ||
         !box.hasSize) {

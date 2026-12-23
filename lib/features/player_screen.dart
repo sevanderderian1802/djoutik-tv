@@ -137,13 +137,16 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen>
   }
 
   Future<void> _open() async {
-    _tracksApplied = false;
-    _ending = false;
+    final request = _request;
+    _tracksApplied = _ending = true;
     await _engine.open(
-      _request.url,
-      start: _request.start,
-      live: _request.isLive,
+      request.url,
+      start: request.start,
+      live: request.isLive,
     );
+    if (!mounted || _request != request) return;
+    _tracksApplied = _ending = false;
+    _onState();
     await _engine.play();
   }
 

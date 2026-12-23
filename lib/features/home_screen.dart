@@ -13,6 +13,7 @@ import '../data/tmdb/tmdb_api.dart';
 import '../domain/models.dart';
 import 'actions.dart';
 import 'browse.dart';
+import 'profile_source_screen.dart';
 import 'profiles_screen.dart';
 import 'taste_screen.dart';
 
@@ -798,5 +799,9 @@ class ProfileGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) =>
-      ref.watch(profileProvider) == null ? const ProfilesScreen() : child;
+      ref.watch(profileProvider) == null
+      ? const ProfilesScreen()
+      : ref.watch(sourceProvider) == null
+      ? const ProfileSourceScreen()
+      : child;
 }

@@ -113,7 +113,7 @@ class _TasteScreenState extends ConsumerState<TasteScreen> {
               child: Text(
                 context.tr(
                   'Tap the movies and TV shows you like. Three is enough to start, more is better.',
-                  'Touchez les films et séries que vous aimez. Trois suffisent pour commencer, plus c’est mieux.',
+                  'Choisissez les films et séries que vous aimez. Trois suffisent pour commencer, plus c’est mieux.',
                 ),
                 style: const TextStyle(color: Palette.muted, height: 1.35),
               ),

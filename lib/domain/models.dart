@@ -23,6 +23,9 @@ class PlaylistSource {
   final String m3uUrl;
   final String epgUrl;
 
+  PlaylistSource withId(String id) =>
+      PlaylistSource.fromJson({...toJson(), 'id': id});
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
@@ -261,12 +264,20 @@ class WatchProgress {
       durationMs <= 0 ? 0 : (positionMs / durationMs).clamp(0.0, 1.0);
 }
 
+String newId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+
 class Profile {
-  const Profile({required this.id, required this.name, required this.color});
+  const Profile({
+    required this.id,
+    required this.name,
+    required this.color,
+    this.source,
+  });
 
   final String id;
   final String name;
   final int color;
+  final String? source;
 }
 
 class TitleMetadata {

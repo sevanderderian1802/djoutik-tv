@@ -4,6 +4,7 @@ import 'dart:io';
 
 const username = 'demo';
 const password = 's3cret';
+const secondUsername = 'demo2';
 
 class MockServer {
   MockServer._(this._server, this.mediaDirectory);
@@ -39,7 +40,10 @@ class MockServer {
       if (uri.path == '/player_api.php') {
         response.headers.contentType = ContentType.json;
         final ok =
-            uri.queryParameters['username'] == username &&
+            {
+              username,
+              secondUsername,
+            }.contains(uri.queryParameters['username']) &&
             uri.queryParameters['password'] == password;
         response.write(
           ok
@@ -62,7 +66,7 @@ class MockServer {
       } else if (uri.path == '/list.m3u') {
         response.write(m3u('http://${request.headers.host}:$port'));
       } else if (segments.length >= 4 &&
-          segments[1] == username &&
+          {username, secondUsername}.contains(segments[1]) &&
           segments[2] == password) {
         await _media(
           request,
@@ -161,18 +165,21 @@ class MockServer {
       },
     ]),
     'get_vod_streams' => jsonEncode([
-      for (final (i, name) in const [
-        '|FR| Big Buck Bunny (2008) 4K',
-        'Big Buck Bunny 2008 VOSTFR',
-        '1917 (2019)',
-        "Le Fabuleux Destin d'Amélie Poulain (2001)",
-        'Sintel (2010) FHD',
-        'Tears of Steel (2012)',
-        'Interstellar (2014) MULTI',
-        'Intouchables (2011)',
-        "Elephant's Dream (2006)",
-        'Cosmos Laundromat (2015)',
-      ].indexed)
+      for (final (i, name)
+          in q['username'] == secondUsername
+              ? const <String>[].indexed
+              : const [
+                  '|FR| Big Buck Bunny (2008) 4K',
+                  'Big Buck Bunny 2008 VOSTFR',
+                  '1917 (2019)',
+                  "Le Fabuleux Destin d'Amélie Poulain (2001)",
+                  'Sintel (2010) FHD',
+                  'Tears of Steel (2012)',
+                  'Interstellar (2014) MULTI',
+                  'Intouchables (2011)',
+                  "Elephant's Dream (2006)",
+                  'Cosmos Laundromat (2015)',
+                ].indexed)
         {
           'stream_id': i.isEven ? 200 + i : '${200 + i}',
           'name': name,
@@ -185,6 +192,13 @@ class MockServer {
               : i.isEven
               ? '$base/art/poster${i ~/ 2 % 3}.jpg'
               : null,
+        },
+      if (q['username'] == secondUsername)
+        {
+          'stream_id': 250,
+          'name': 'Second Source Film (2020)',
+          'category_id': '10',
+          'container_extension': 'mkv',
         },
       {'name': 'No identifier'},
       'garbage',

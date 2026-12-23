@@ -12,6 +12,16 @@ class SyncChange {
   final int updated;
 }
 
+class SyncScope {
+  const SyncScope(this.space, this.source, {required this.shared});
+
+  final String space;
+  final String source;
+  final bool shared;
+
+  List<Object?> get _arguments => [shared ? 1 : 0, source];
+}
+
 class SyncStore {
   SyncStore(this._db);
 
@@ -31,25 +41,43 @@ class SyncStore {
     }
   }
 
-  int cursor(String space) {
-    final row = _db.select('SELECT * FROM sync_cursor').firstOrNull;
-    if (row?['space'] == space) return row!['seq'] as int;
+  static final _shared = syncTables
+      .where((t) => !t.personal && t.name != 'profiles')
+      .map((t) => "'${t.name}'")
+      .join(', ');
+
+  static final _scope =
+      '''
+(CASE WHEN json_extract(key, '\$[0]') IN ($_shared) THEN ?
+ ELSE EXISTS(SELECT 1 FROM profile_source p
+   WHERE p.profile_id = json_extract(key, '\$[1]') AND p.source = ?) END)''';
+
+  int cursor(SyncScope scope) {
+    final row = _db.select('SELECT seq FROM sync_cursor WHERE space = ?', [
+      scope.space,
+    ]).firstOrNull;
+    if (row != null) return row['seq'] as int;
     _write(() {
-      _db.execute('DELETE FROM sync_cursor');
-      _db.execute('INSERT INTO sync_cursor VALUES(?, 0)', [space]);
-      _db.execute('UPDATE sync_journal SET dirty = 1');
+      _db.execute('INSERT INTO sync_cursor VALUES(?, 0)', [scope.space]);
+      _db.execute(
+        'UPDATE sync_journal SET dirty = 1 WHERE $_scope',
+        scope._arguments,
+      );
     });
     return 0;
   }
 
-  bool get hasChanges => _db
-      .select('SELECT 1 FROM sync_journal WHERE dirty = 1 LIMIT 1')
+  bool hasChanges(SyncScope scope) => _db
+      .select(
+        'SELECT 1 FROM sync_journal WHERE dirty = 1 AND $_scope LIMIT 1',
+        scope._arguments,
+      )
       .isNotEmpty;
 
-  List<SyncChange> changes({int limit = 300}) => [
+  List<SyncChange> changes(SyncScope scope, {int limit = 300}) => [
     for (final r in _db.select(
-      'SELECT key, updated FROM sync_journal WHERE dirty = 1 LIMIT ?',
-      [limit],
+      'SELECT key, updated FROM sync_journal WHERE dirty = 1 AND $_scope LIMIT ?',
+      [...scope._arguments, limit],
     ))
       SyncChange(
         r['key'] as String,
@@ -85,7 +113,7 @@ class SyncStore {
     }
   });
 
-  Set<String> apply(String space, List<SyncChange> incoming, int cursor) =>
+  Set<String> apply(SyncScope scope, List<SyncChange> incoming, int cursor) =>
       _write(() {
         final touched = <String>{};
         for (final c in incoming) {
@@ -93,6 +121,8 @@ class SyncStore {
           final t = _byName[parts.first];
           if (t == null || parts.length != t.keys.length + 1) continue;
           if (c.value != null && c.value!.length != t.values.length) continue;
+          final profile = t.name == 'profiles';
+          if (!t.personal && !profile && !scope.shared) continue;
           final local = _db.select(
             'SELECT updated, dirty FROM sync_journal WHERE key = ?',
             [c.key],
@@ -104,6 +134,7 @@ class SyncStore {
             }
           }
           if (c.value case final value?) {
+            if (profile) own(parts[1] as String, scope.source);
             final columns = [...t.keys, ...t.values];
             _db.execute(
               'INSERT OR REPLACE INTO ${t.name}(${columns.join(', ')}) '
@@ -124,15 +155,44 @@ class SyncStore {
         }
         _db.execute('UPDATE sync_cursor SET seq = ? WHERE space = ?', [
           cursor,
-          space,
+          scope.space,
         ]);
         return touched;
       });
 
-  Map<String, String> mergeSameNames() {
+  void own(String profile, String source) => _db.execute(
+    'INSERT OR REPLACE INTO profile_source VALUES(?, ?)',
+    [profile, source],
+  );
+
+  void ownAll(String source) => _db.execute(
+    'INSERT OR IGNORE INTO profile_source SELECT id, ?1 FROM profiles '
+    "UNION SELECT json_extract(key, '\$[1]'), ?1 FROM sync_journal "
+    "WHERE json_extract(key, '\$[0]') NOT IN ($_shared)",
+    [source],
+  );
+
+  void renameSource(String from, String to) => _db.execute(
+    'UPDATE profile_source SET source = ? WHERE source = ?',
+    [to, from],
+  );
+
+  void replaceProfile(String from, String to) {
+    _db.execute(
+      'UPDATE profiles SET ord = (SELECT ord FROM profiles WHERE id = ?) WHERE id = ?',
+      [from, to],
+    );
+    moveProfile(from, to);
+  }
+
+  Map<String, String> mergeSameNames(String source) {
     final kept = <String, String>{};
     final moved = <String, String>{};
-    for (final r in _db.select('SELECT id, name FROM profiles ORDER BY id')) {
+    for (final r in _db.select(
+      'SELECT id, name FROM profiles JOIN profile_source ON profile_id = id '
+      'WHERE source = ? ORDER BY id',
+      [source],
+    )) {
       final id = r['id'] as String;
       final name = (r['name'] as String).trim().toLowerCase();
       final first = kept.putIfAbsent(name, () => id);

@@ -7,6 +7,7 @@ import '../core/platform.dart';
 import '../core/state.dart';
 import '../core/sync.dart';
 import '../core/ui.dart';
+import '../data/sync/sync_cipher.dart';
 import '../domain/models.dart';
 
 class ProfilesScreen extends ConsumerStatefulWidget {
@@ -88,6 +89,7 @@ class _ProfilesScreenState extends ConsumerState<ProfilesScreen> {
                       ),
                     if (profiles.length < 6)
                       _Tile(
+                        autofocus: PlatformBridge.isTv && profiles.isEmpty,
                         label: context.tr('Add profile', 'Ajouter un profil'),
                         onTap: () => editProfile(context, ref, null),
                         child: const SizedBox.square(
@@ -187,6 +189,17 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
       Palette.profiles[ref.read(profilesProvider).length %
           Palette.profiles.length];
 
+  late String? _source = widget.profile == null
+      ? _firstSource()
+      : widget.profile!.source;
+
+  String? _firstSource() {
+    final only = ref.read(sourcesProvider).active;
+    return only == null || ref.read(profilesProvider).isNotEmpty
+        ? null
+        : SyncCipher.sourceKey(only);
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -196,81 +209,124 @@ class _EditProfileState extends ConsumerState<_EditProfile> {
   void _save() {
     final name = _name.text.trim();
     if (name.isEmpty) return;
-    final profile = Profile(
+    var profile = Profile(
       id: widget.profile?.id ?? newId(),
       name: name,
       color: _color,
+      source: widget.profile?.source,
     );
-    ref.read(libraryProvider).saveProfile(profile);
-    ref.read(revisionProvider.notifier).bump();
-    if (ref.read(profileProvider)?.id == profile.id) {
-      ref.read(profileProvider.notifier).choose(profile);
+    final current = ref.read(profileProvider)?.id == profile.id;
+    final library = ref.read(libraryProvider)..saveProfile(profile);
+    if (_source != null && _source != profile.source) {
+      profile = library.giveSource(profile, _source!);
     }
+    ref.read(revisionProvider.notifier).bump();
+    if (current) ref.read(profileProvider.notifier).choose(profile);
     Navigator.pop(context);
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    scrollable: true,
-    title: Text(
-      widget.profile == null
-          ? context.tr('New profile', 'Nouveau profil')
-          : context.tr('Edit profile', 'Modifier le profil'),
-    ),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TextField(
-          controller: _name,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          onSubmitted: (_) => _save(),
-          decoration: InputDecoration(labelText: context.tr('Name', 'Nom')),
-        ),
-        const SizedBox(height: 16),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final c in Palette.profiles)
-              InkWell(
-                onTap: () => setState(() => _color = c),
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: Color(c),
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(
-                      color: c == _color ? Palette.text : Colors.transparent,
-                      width: 3,
+  Widget build(BuildContext context) {
+    final sources = ref.watch(sourcesProvider).all;
+    return AlertDialog(
+      scrollable: true,
+      title: Text(
+        widget.profile == null
+            ? context.tr('New profile', 'Nouveau profil')
+            : context.tr('Edit profile', 'Modifier le profil'),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _name,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            onSubmitted: (_) => _save(),
+            decoration: InputDecoration(labelText: context.tr('Name', 'Nom')),
+          ),
+          const SizedBox(height: 16),
+          if (sources.isNotEmpty) ...[
+            DropdownButtonFormField<String?>(
+              initialValue: _source,
+              isExpanded: true,
+              dropdownColor: Palette.raised,
+              decoration: InputDecoration(
+                labelText: context.tr('IPTV source', 'Source IPTV'),
+              ),
+              items: [
+                if (widget.profile?.source == null)
+                  DropdownMenuItem(
+                    child: Text(
+                      context.tr('None for now', 'Aucune pour le moment'),
+                    ),
+                  ),
+                if (widget.profile?.source case final missing?
+                    when ref.read(sourcesProvider).withKey(missing) == null)
+                  DropdownMenuItem(
+                    value: missing,
+                    child: Text(
+                      context.tr(
+                        'Login not on this device',
+                        'Identifiants absents de cet appareil',
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                for (final s in sources)
+                  DropdownMenuItem(
+                    value: SyncCipher.sourceKey(s),
+                    child: Text(s.name, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
+              onChanged: (v) => setState(() => _source = v),
+            ),
+            const SizedBox(height: 16),
+          ],
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final c in Palette.profiles)
+                InkWell(
+                  onTap: () => setState(() => _color = c),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: Color(c),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: c == _color ? Palette.text : Colors.transparent,
+                        width: 3,
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        if (widget.profile != null)
+          TextButton(
+            onPressed: _confirmDelete,
+            child: Text(
+              context.tr('Delete', 'Supprimer'),
+              style: const TextStyle(color: Palette.error),
+            ),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.tr('Cancel', 'Annuler')),
+        ),
+        FilledButton(
+          onPressed: _save,
+          child: Text(context.tr('Save', 'Enregistrer')),
         ),
       ],
-    ),
-    actions: [
-      if (widget.profile != null)
-        TextButton(
-          onPressed: _confirmDelete,
-          child: Text(
-            context.tr('Delete', 'Supprimer'),
-            style: const TextStyle(color: Palette.error),
-          ),
-        ),
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.tr('Cancel', 'Annuler')),
-      ),
-      FilledButton(
-        onPressed: _save,
-        child: Text(context.tr('Save', 'Enregistrer')),
-      ),
-    ],
-  );
+    );
+  }
 
   Future<void> _confirmDelete() async {
     final go = await showDialog<bool>(

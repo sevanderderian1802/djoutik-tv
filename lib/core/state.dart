@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/catalog_importer.dart';
 import '../data/library.dart';
 import '../data/net/http_gateway.dart';
+import '../data/sync/sync_cipher.dart';
 import '../data/tmdb/tmdb_api.dart';
 import '../data/xtream/xtream_api.dart';
 import '../domain/models.dart';
@@ -55,17 +56,28 @@ class Boot {
     required SecretStore secrets,
   }) async {
     final raw = await secrets.read(sourcesKey);
+    final library = Library(databasePath);
+    final preferences = await SharedPreferences.getInstance();
+    final sources = [
+      if (raw != null)
+        for (final j in jsonDecode(raw) as List)
+          PlaylistSource.fromJson(j as Map<String, dynamic>),
+    ];
+    const adopted = 'profiles_have_sources';
+    if (preferences.getBool(adopted) != true) {
+      PlaylistSource? named(String key) =>
+          sources.where((s) => s.id == preferences.getString(key)).firstOrNull;
+      final only =
+          named('sync_source') ?? named('active_source') ?? sources.firstOrNull;
+      if (only != null) library.sync.ownAll(SyncCipher.sourceKey(only));
+      await preferences.setBool(adopted, true);
+    }
     return Boot(
-      library: Library(databasePath),
+      library: library,
       databasePath: databasePath,
-      preferences: await SharedPreferences.getInstance(),
+      preferences: preferences,
       secrets: secrets,
-      sources: raw == null
-          ? const []
-          : [
-              for (final j in jsonDecode(raw) as List)
-                PlaylistSource.fromJson(j as Map<String, dynamic>),
-            ],
+      sources: sources,
     );
   }
 }
@@ -125,6 +137,10 @@ class SourcesState {
 
   PlaylistSource? get active =>
       all.where((s) => s.id == activeId).firstOrNull ?? all.firstOrNull;
+
+  PlaylistSource? withKey(String? key) => key == null
+      ? null
+      : all.where((s) => SyncCipher.sourceKey(s) == key).firstOrNull;
 }
 
 class SourcesController extends Notifier<SourcesState> {
@@ -149,13 +165,21 @@ class SourcesController extends Notifier<SourcesState> {
     state = SourcesState(all, active);
   }
 
-  Future<void> save(PlaylistSource source) => _store([
-    for (final s in state.all)
-      if (s.id != source.id) s,
-    source,
-  ], source.id);
-
-  Future<void> activate(String id) => _store(state.all, id);
+  Future<void> save(PlaylistSource source) async {
+    final known = state.all.where((s) => s.id == source.id).firstOrNull;
+    await _store([
+      for (final s in state.all) s.id == source.id ? source : s,
+      if (known == null) source,
+    ], state.activeId ?? source.id);
+    if (known == null) return;
+    final (old, next) = (
+      SyncCipher.sourceKey(known),
+      SyncCipher.sourceKey(source),
+    );
+    if (old == next) return;
+    ref.read(libraryProvider).sync.renameSource(old, next);
+    ref.read(profileProvider.notifier).reload();
+  }
 
   Future<void> remove(String id) async {
     final rest = state.all.where((s) => s.id != id).toList();
@@ -172,7 +196,9 @@ final sourcesProvider = NotifierProvider<SourcesController, SourcesState>(
   SourcesController.new,
 );
 final sourceProvider = Provider<PlaylistSource?>(
-  (ref) => ref.watch(sourcesProvider).active,
+  (ref) => ref
+      .watch(sourcesProvider)
+      .withKey(ref.watch(profileProvider.select((p) => p?.source))),
 );
 
 class Revision extends Notifier<int> {
@@ -190,6 +216,23 @@ class ProfileController extends Notifier<Profile?> {
   Profile? build() => null;
 
   void choose(Profile? profile) => state = profile;
+
+  void assign(Profile profile, String source) {
+    final next = ref.read(libraryProvider).giveSource(profile, source);
+    if (state?.id == profile.id) state = next;
+    ref.read(revisionProvider.notifier).bump();
+  }
+
+  void reload() {
+    final id = state?.id;
+    ref.read(revisionProvider.notifier).bump();
+    if (id == null) return;
+    state = ref
+        .read(libraryProvider)
+        .profiles()
+        .where((p) => p.id == id)
+        .firstOrNull;
+  }
 }
 
 final profileProvider = NotifierProvider<ProfileController, Profile?>(
@@ -212,6 +255,7 @@ class RefreshState {
 
 class RefreshController extends Notifier<RefreshState> {
   Future<void>? _running;
+  String? _refreshing;
 
   @override
   RefreshState build() => const RefreshState();
@@ -240,12 +284,19 @@ class RefreshController extends Notifier<RefreshState> {
     }
   }
 
-  Future<void> refresh([PlaylistSource? candidate]) =>
-      _running ??= _refresh(candidate).whenComplete(() => _running = null);
-
-  Future<void> _refresh(PlaylistSource? candidate) async {
+  Future<void> refresh([PlaylistSource? candidate]) async {
     final source = candidate ?? ref.read(sourceProvider);
     if (source == null) return;
+    while (_running != null) {
+      final same = _refreshing == source.id && candidate == null;
+      await _running;
+      if (same) return;
+    }
+    _refreshing = source.id;
+    await (_running = _refresh(source).whenComplete(() => _running = null));
+  }
+
+  Future<void> _refresh(PlaylistSource source) async {
     state = const RefreshState(stage: ImportStage.connecting);
     try {
       await _importer.refresh(
@@ -322,8 +373,6 @@ final tmdbProvider = Provider<TmdbApi>(
     library: ref.watch(libraryProvider),
   ),
 );
-
-String newId() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);
 
 abstract final class Playback {
   static bool active = false;
