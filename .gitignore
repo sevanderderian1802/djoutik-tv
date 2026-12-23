@@ -59,3 +59,4 @@ app.*.map.json
 *.keystore
 key.properties
 /build/symbols/
+/config/icon/

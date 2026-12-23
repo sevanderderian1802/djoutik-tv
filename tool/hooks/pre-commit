@@ -1,6 +1,6 @@
 #!/bin/sh
 cd "$(git rev-parse --show-toplevel)" || exit 1
-names=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env(\.|$)|\.env$|config/private\.json$|\.(pem|p12|jks|keystore)$|(^|/)key\.properties$')
+names=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '(^|/)\.env(\.|$)|\.env$|config/private\.json$|^config/icon/|\.(pem|p12|jks|keystore)$|(^|/)key\.properties$')
 if [ -n "$names" ]; then
   echo "Commit blocked, private files: $names" >&2
   exit 1
